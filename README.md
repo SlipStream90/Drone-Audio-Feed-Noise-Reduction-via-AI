@@ -11,29 +11,29 @@ results.
 ```mermaid
 flowchart TD
     subgraph Hardware["Hardware Capture"]
-        MIC1[Main Mic\nSpeech + Noise]
-        MIC2[Reference Mic\nNoise Only]
+        MIC1["Main Mic\nSpeech + Noise"]
+        MIC2["Reference Mic\nNoise Only"]
     end
 
     subgraph DSP["Classical DSP Front-End"]
-        VAD[VAD\nVoice Activity Detection]
-        NLMS[NLMS Adaptive Filter\n256-tap, mu=0.05]
-        NOTCH[Notch Filters\n1500 Hz + 3000 Hz]
-        SS{Post-Filter Choice}
-        SPEC[Adaptive Spectral\nSubtraction]
-        WIENER[Wiener\nPost-Filter]
-        POST[HF Restore +\nCompression]
+        VAD["VAD\nVoice Activity Detection"]
+        NLMS["NLMS Adaptive Filter\n256-tap mu=0.05"]
+        NOTCH["Notch Filters\n1500 Hz + 3000 Hz"]
+        SS{"Post-Filter Choice"}
+        SPEC["Adaptive Spectral\nSubtraction"]
+        WIENER["Wiener\nPost-Filter"]
+        POST["HF Restore +\nCompression"]
     end
 
     subgraph AI["AI Post-Filter"]
-        MODAL[Modal Platform]
-        DPDFNet[DPDFNet\nDual-Path RNN\n16 kHz]
+        MODAL["Modal Platform"]
+        DPDFNet["DPDFNet\nDual-Path RNN\n16 kHz"]
     end
 
     subgraph Metrics["Quality Metrics"]
-        STOI_M[STOI\nIntelligibility]
-        SNR_M[SNR Improvement]
-        DNSMOS_M[DNSMOS P.835\nSIG / BAK / OVR]
+        STOI_M["STOI\nIntelligibility"]
+        SNR_M["SNR Improvement"]
+        DNSMOS_M["DNSMOS P.835\nSIG / BAK / OVR"]
     end
 
     MIC1 --> NLMS
@@ -57,20 +57,20 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    A[Load Audio\n16 kHz] --> B[Simulate\n2-Mic Setup]
-    B --> C[High-Pass\n300 Hz]
-    C --> D[VAD\nEnergy + ZCR]
-    D --> E[Pre-Emphasis\ncoeff=0.97]
-    E --> F[NLMS\nAdaptive Filter]
-    F --> G[De-Emphasis]
-    G --> H[Notch Filters\n1500 + 3000 Hz]
-    H --> I{Spectral Sub\nor Wiener?}
-    I -->|A: Aggressive| J[Adaptive Spec Sub\nalpha per band]
-    I -->|B: Smooth| K[Wiener Filter\ngain = SNR/(SNR+1)]
-    J --> L[HF Restore\n+3 dB @ 3 kHz]
-    L --> M[Compression\n4:1 ratio]
+    A["Load Audio\n16 kHz"] --> B["Simulate\n2-Mic Setup"]
+    B --> C["High-Pass\n300 Hz"]
+    C --> D["VAD\nEnergy + ZCR"]
+    D --> E["Pre-Emphasis\ncoeff 0.97"]
+    E --> F["NLMS\nAdaptive Filter"]
+    F --> G["De-Emphasis"]
+    G --> H["Notch Filters\n1500 + 3000 Hz"]
+    H --> I{"Spectral Sub\nor Wiener?"}
+    I -->|A: Aggressive| J["Adaptive Spec Sub\nalpha per band"]
+    I -->|B: Smooth| K["Wiener Filter\ngain = SNR / (SNR+1)"]
+    J --> L["HF Restore\n+3 dB at 3 kHz"]
+    L --> M["Compression\n4:1 ratio"]
     K --> M
-    M --> N[Output WAV\n+ Plots + Metrics]
+    M --> N["Output WAV\n+ Plots + Metrics"]
 ```
 
 ## Approach
@@ -97,16 +97,16 @@ optionally **DNSMOS**.
 
 ```mermaid
 graph TD
-    ROOT[NLMS+AI_test] --> NLMS_TEST[nlms_test.py\nNLMS + Spectral Sub]
-    ROOT --> NLMS_WIENER[nlms+weiner_test.py\nFull Pipeline + Wiener Comparison]
-    ROOT --> NLMS_UP[nlms_updates.py\nIterative Improvements + DNSMOS]
-    ROOT --> CAP[sound_cap.py\nSerial PCM Capture]
-    ROOT --> CONV[audio_conv.py\nRAW → WAV]
-    ROOT --> TRIM[audio_trim.py\nAlign + Warm-up]
-    ROOT --> CONCAT[concat.py\nLibriSpeech FLAC → WAV]
-    ROOT --> DFN[DFN2_finetune/\nModal DPDFNet Fine-tuning]
-    ROOT --> RESULTS[results/\nPlots + Audio Output]
-    ROOT --> SEVEN7[777/\nLibriSpeech Samples]
+    ROOT["NLMS+AI_test"] --> NLMS_TEST["nlms_test.py\nNLMS + Spectral Sub"]
+    ROOT --> NLMS_WIENER["nlms+weiner_test.py\nFull Pipeline + Wiener"]
+    ROOT --> NLMS_UP["nlms_updates.py\nIterative + DNSMOS"]
+    ROOT --> CAP["sound_cap.py\nSerial PCM Capture"]
+    ROOT --> CONV["audio_conv.py\nRAW to WAV"]
+    ROOT --> TRIM["audio_trim.py\nAlign + Warm-up"]
+    ROOT --> CONCAT["concat.py\nLibriSpeech FLAC to WAV"]
+    ROOT --> DFN["DFN2_finetune/\nModal DPDFNet Fine-tuning"]
+    ROOT --> RESULTS["results/\nPlots + Audio Output"]
+    ROOT --> SEVEN7["777/\nLibriSpeech Samples"]
 
     style ROOT fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
     style RESULTS fill:#1a1b26,stroke:#565f89,color:#565f89
@@ -128,14 +128,14 @@ graph TD
 
 ```mermaid
 flowchart TD
-    START[Initialize w = 0, buffer = 0] --> LOOP[For each sample n]
-    LOOP --> WRITE[x_buffer writes x_n]
-    WRITE --> ESTIMATE[y_hat = w^T * x_frame]
-    ESTIMATE --> ERROR[e_n = d_n - y_hat]
-    ERROR --> CHECK{VAD[n]?}
-    CHECK -->|Speech active| FREEZE[Skip weight update]
-    CHECK -->|Noise only| UPDATE["w += mu * e_n * x / (delta + ||x||^2)"]
-    FREEZE --> NEXT[Advance buffer index]
+    START["Initialize w = 0, buffer = 0"] --> LOOP["For each sample n"]
+    LOOP --> WRITE["x_buffer writes x_n"]
+    WRITE --> ESTIMATE["y_hat = w dot x_frame"]
+    ESTIMATE --> ERROR["e_n = d_n - y_hat"]
+    ERROR --> CHECK{"VAD[n]?"}
+    CHECK -->|Speech active| FREEZE["Skip weight update"]
+    CHECK -->|Noise only| UPDATE["w += mu * e_n * x / (delta + ||x||2)"]
+    FREEZE --> NEXT["Advance buffer index"]
     UPDATE --> NEXT
     NEXT --> LOOP
 ```
