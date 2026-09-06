@@ -127,12 +127,25 @@ double-talk detectors — measured on a deterministic synthetic 2-mic
 fixture with known speech activity (absolute STOI understated on
 synthetic harmonic speech; trends are what matter):
 
-| Method | DSP-out seg-SNR | DSP-out STOI | Runtime (12 s audio) |
+| Method | DSP-out seg-SNR | DSP-out STOI | DSP time (12 s audio) |
 |---|---|---|---|
 | Noisy input | 0.39 | 0.237 | — |
-| Classic NLMS | 2.06 | 0.260 | 1.4 s |
-| FBLMS + Geigel | 3.53 | 0.283 | 0.3 s |
-| FBLMS + coherence | **4.22** | **0.317** | 0.3 s |
+| Classic NLMS (256 taps) | 2.06 | 0.260 | 1.4 s |
+| FBLMS + Geigel (1024 taps) | 3.53 | 0.283 | 0.3 s |
+| FBLMS + coherence (1024 taps) | **4.22** | **0.317** | 0.3 s |
+
+With the finetuned AI post-filter on each chain (rank order preserved):
+
+| Chain | +AI seg-SNR | +AI STOI | AI time |
+|---|---|---|---|
+| Classic + AI | 1.64 | 0.304 | 3.2 s |
+| FBLMS + Geigel + AI | 2.79 | 0.313 | 1.2 s |
+| FBLMS + coherence + AI | **3.10** | **0.339** | 1.5 s |
+
+(On synthetic speech the AI trades pointwise SNR for intelligibility —
+STOI rises on every chain while seg-SNR dips vs DSP-only; the method
+ranking holds at both stages. Numbers:
+[`report_assets/adv_metrics.json`](report_assets/adv_metrics.json).)
 
 Double-talk freezing vs ground truth (freeze-during-speech /
 freeze-during-noise): Geigel **0.86 / 0.01**, coherence **0.92 / 0.02** —

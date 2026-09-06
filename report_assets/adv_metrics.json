@@ -58,5 +58,28 @@
     "stoi": 0.317
    }
   }
+ },
+ "ai": {
+  "classic": {
+   "seg_snr_db": 1.64,
+   "stoi": 0.304,
+   "ai_time_s": 3.2,
+   "dsp_time_s": 1.4,
+   "info": "AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)"
+  },
+  "fblms_geigel": {
+   "seg_snr_db": 2.79,
+   "stoi": 0.313,
+   "ai_time_s": 1.2,
+   "dsp_time_s": 0.3,
+   "info": "AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)"
+  },
+  "fblms_coherence": {
+   "seg_snr_db": 3.1,
+   "stoi": 0.339,
+   "ai_time_s": 1.5,
+   "dsp_time_s": 0.3,
+   "info": "AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)"
+  }
  }
 }
