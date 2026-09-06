@@ -116,10 +116,17 @@ Headline, noisy → final: **+10.9 dB seg-SNR, +13.3 dB SI-SDR, STOI
 ![Noisy input spectrogram](report_figures/fig03_spectrogram_noisy.png)
 ![Final AI output spectrogram](report_figures/fig04_spectrogram_final.png)
 
-Gain staging is settled at firmware shift `>>16` (bit-exact); hotter
-shifts clip and measure strictly worse — see the table in
-[`REPORT_BRIEF.md`](REPORT_BRIEF.md#4-gain-staging-firmware-shift--app-gain-knob)
-and [`report_figures/mic_gain_check.png`](report_figures/mic_gain_check.png).
+Gain staging is settled at firmware shift `>>16` (bit-exact) — hotter
+shifts clip the drone feed and measure strictly worse through NLMS:
+
+| Shift | Gain | Clipped | NLMS seg-SNR / STOI |
+|---|---|---|---|
+| 16 | +0 dB | 0% | −9.66 dB / 0.476 ✅ |
+| 14 | +12 dB | 18% | floor / 0.481 |
+| 13 | +18 dB | 50% | floor / 0.471 |
+| 11 | +30 dB | 86% | floor / 0.438 |
+
+![Clipped vs clean firmware shift](report_figures/mic_gain_check.png)
 
 ![App dashboard](report_figures/qt_dashboard_stages.png)
 
@@ -165,10 +172,10 @@ run. Numbers: [`report_figures/adv_metrics.json`](report_figures/adv_metrics.jso
 
 The Qt app (`drone_app_qt.py`, classic NLMS by default) adds batch folder
 mode, session compare, airframe JSON profiles, auto PDF reports, and a
-live capture waterfall — see [`README_APP.md`](README_APP.md).
+live capture waterfall.
 
-Give [`REPORT_BRIEF.md`](REPORT_BRIEF.md) + the [`report_figures/`](report_figures/)
-folder to Claude to generate the full engineering report.
+The [`report_figures/`](report_figures/) folder holds every graph +
+metrics JSON for the final report.
 
 ## Repository Layout
 
