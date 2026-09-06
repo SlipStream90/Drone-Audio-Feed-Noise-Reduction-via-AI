@@ -1,0 +1,15 @@
+# Drone Audio GCS - Qt edition (Tkinter app needs only requirements_app.txt)
+numpy>=1.24
+scipy>=1.11
+matplotlib>=3.7
+soundfile>=0.12
+pystoi>=0.3          # optional: STOI metric (app works without it)
+onnxruntime>=1.17    # AI runtime (finetuned ONNX + base dpdfnet2)
+dpdfnet>=0.5         # base dpdfnet2 ONNX model fallback
+PySide6>=6.6         # Qt GUI + QtMultimedia playback
+pyinstaller>=6.0     # only needed to build the .exe
+
+# torch is NOT required at runtime. It is only needed once, on the dev
+# machine, to export the finetuned .pth -> .onnx:
+#   pip install torch einops
+#   python export_finetuned_to_onnx.py

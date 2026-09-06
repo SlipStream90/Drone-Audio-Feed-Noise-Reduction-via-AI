@@ -1,13 +1,27 @@
-# Drone Audio Denoiser - desktop app (builds to a Windows .exe)
+# Drone Audio GCS - desktop apps (build to Windows .exe)
 
 Live drone-mic feed over WiFi, cleaned with the repo's proven chain:
 
-    ESP32 (I2S mic, TCP stream) -> Notch + NLMS + post-filter (DSP)
+    ESP32 (I2S mics, TCP stream) -> Notch + adaptive filter + post-filter
         -> DPDFNet AI post-filter (YOUR finetuned .pth)
         -> graphs + playable / saveable audio logs
 
-No Streamlit, no browser, no server: plain Tkinter + winsound + matplotlib,
-packaged with PyInstaller into `DroneAudioApp.exe`.
+Two editions: **Qt** (`drone_app_qt.py`, PySide6 — current) and Tkinter
+(`drone_app_tk.py`, legacy). No browser/server: real desktop apps
+packaged with PyInstaller into `.exe`.
+
+## Qt edition extras
+
+- **Engines**: frequency-domain block NLMS (1024 taps, ~21x faster than
+  time-domain) or classic NLMS; Geigel / coherence double-talk detection
+  (self-calibrating, no tuned threshold); variable step size; wind-gust
+  freeze + DC/low-cut conditioning.
+- **Batch mode**: point at a folder → enhanced WAVs + one `metrics.csv`.
+- **Compare tab**: two sessions side by side with metric + parameter diffs.
+- **Airframe profiles**: save/load pipeline presets as JSON (`profiles/`).
+- **PDF reports**: auto-generated per session from figures + metrics.
+- **Live waterfall**: rolling spectrogram + level meter during capture.
+- QtMultimedia playback (winsound fallback).
 
 ## Files
 

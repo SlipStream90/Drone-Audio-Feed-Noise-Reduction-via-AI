@@ -112,10 +112,27 @@ class ESP32AudioClient:
         Mono  -> shape (N,)
         Stereo interleaved -> shape (N, 2), col 0 = main mic, col 1 = ref mic.
         """
+        chunks = []
+        self.capture_stream(seconds, on_chunk=chunks.append,
+                            progress_cb=progress_cb)
+        if not chunks:
+            raise ESP32ConnectionError("No audio received from ESP32.")
+        audio = np.concatenate(chunks, axis=0)
+        expect = int(self.sample_rate * float(seconds))
+        if self.channels == 2:
+            return audio[:expect]
+        return audio[:expect]
+
+    def capture_stream(self, seconds, chunk_seconds=0.25, on_chunk=None,
+                       progress_cb=None):
+        """Streaming capture: invokes on_chunk(int16 array) per chunk while
+        capturing (mono: (K,), stereo: (K, 2)). Returns the full array at
+        the end, like capture(). Powers live level meters + waterfalls."""
         if not self.connected:
             self.connect()
         target_samples = int(self.sample_rate * float(seconds))
-        payload_len = (self.frame_samples * self.channels * 2)  # int16 bytes
+        chunk_samples = max(1, int(self.sample_rate * float(chunk_seconds)))
+        payload_len = self.frame_samples * self.channels * 2  # int16 bytes
 
         if self.framed:
             if not self._sync_magic():
@@ -124,15 +141,35 @@ class ESP32AudioClient:
                     "Check that the firmware is streaming framed audio.")
 
         pcm = bytearray()
+        pending = bytearray()  # decoded int16 bytes awaiting chunk emit
+        collected = []         # emitted chunks, rebuilt into the full array
         got = 0
         stream_ended = False
+
+        def emit(force=False):
+            bpf = chunk_samples * self.channels * 2
+            while len(pending) >= bpf or (force and pending):
+                take = min(len(pending), bpf) if not force else len(pending)
+                take -= take % (self.channels * 2)
+                if take <= 0:
+                    break
+                arr = np.frombuffer(bytes(pending[:take]),
+                                    dtype="<i2").copy()
+                del pending[:take]
+                if self.channels == 2:
+                    arr = arr[:len(arr) // 2 * 2].reshape(-1, 2)
+                if len(arr):
+                    collected.append(arr)
+                    if on_chunk is not None:
+                        on_chunk(arr)
+
         while got < target_samples and not stream_ended:
             try:
                 if self.framed:
                     payload = self._read_exact(payload_len)
+                    pending.extend(payload)
                     pcm.extend(payload)
                     got += self.frame_samples
-                    # consume trailing magic of next frame (resync if missing)
                     hdr = self._read_exact(4)
                     if hdr != MAGIC:
                         if not self._sync_magic():
@@ -140,26 +177,22 @@ class ESP32AudioClient:
                 else:
                     need = min(payload_len,
                                (target_samples - got) * self.channels * 2)
-                    pcm.extend(self._read_exact(need))
+                    part = self._read_exact(need)
+                    pending.extend(part)
+                    pcm.extend(part)
                     got += need // (self.channels * 2)
             except ESP32ConnectionError:
                 # stream closed early: keep partial audio instead of losing it
                 stream_ended = True
+            emit()
             if progress_cb is not None:
                 progress_cb(min(1.0, got / target_samples))
+        emit(force=True)
 
-        if got == 0:
-            raise ESP32ConnectionError(
-                "No audio received from ESP32.")
-
-        audio = np.frombuffer(bytes(pcm), dtype="<i2").copy()
-        expect = target_samples * self.channels
-        if len(audio) > expect:
-            audio = audio[:expect]
-        if self.channels == 2:
-            n = (len(audio) // 2) * 2
-            audio = audio[:n].reshape(-1, 2)
-        return audio
+        if not collected:
+            raise ESP32ConnectionError("No audio received from ESP32.")
+        audio = np.concatenate(collected, axis=0)
+        return audio[:target_samples] if len(audio) > target_samples else audio
 
     # -- helpers ----------------------------------------------------------
     @staticmethod
@@ -179,5 +212,20 @@ def quick_capture(host, port, seconds, sample_rate=16000, channels=1,
     try:
         client.connect()
         return client.capture(seconds, progress_cb=progress_cb)
+    finally:
+        client.close()
+
+
+def quick_capture_stream(host, port, seconds, sample_rate=16000, channels=1,
+                         framed=True, chunk_seconds=0.25, on_chunk=None,
+                         progress_cb=None):
+    """Streaming one-shot: per-chunk callback + full array at the end."""
+    client = ESP32AudioClient(host=host, port=port, sample_rate=sample_rate,
+                              channels=channels, framed=framed)
+    try:
+        client.connect()
+        return client.capture_stream(seconds, chunk_seconds=chunk_seconds,
+                                     on_chunk=on_chunk,
+                                     progress_cb=progress_cb)
     finally:
         client.close()

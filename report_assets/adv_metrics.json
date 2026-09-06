@@ -1,0 +1,62 @@
+{
+ "runtimes": {
+  "classic_256tap": 1.4,
+  "fblms_1024tap_geigel": 0.3,
+  "fblms_1024tap_coherence": 0.3
+ },
+ "detectors": {
+  "geigel": {
+   "freeze_speech": 0.86,
+   "freeze_noise": 0.01,
+   "path_gain": 0.48
+  },
+  "coherence": {
+   "freeze_speech": 0.92,
+   "freeze_noise": 0.02
+  }
+ },
+ "stages": {
+  "classic": {
+   "noisy": {
+    "seg_snr_db": 0.39,
+    "stoi": 0.237
+   },
+   "nlms": {
+    "seg_snr_db": 1.42,
+    "stoi": 0.246
+   },
+   "dsp_out": {
+    "seg_snr_db": 2.06,
+    "stoi": 0.26
+   }
+  },
+  "fblms_geigel": {
+   "noisy": {
+    "seg_snr_db": 0.39,
+    "stoi": 0.237
+   },
+   "nlms": {
+    "seg_snr_db": -0.05,
+    "stoi": 0.238
+   },
+   "dsp_out": {
+    "seg_snr_db": 3.53,
+    "stoi": 0.283
+   }
+  },
+  "fblms_coherence": {
+   "noisy": {
+    "seg_snr_db": 0.39,
+    "stoi": 0.237
+   },
+   "nlms": {
+    "seg_snr_db": 2.14,
+    "stoi": 0.258
+   },
+   "dsp_out": {
+    "seg_snr_db": 4.22,
+    "stoi": 0.317
+   }
+  }
+ }
+}

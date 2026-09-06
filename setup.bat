@@ -28,7 +28,7 @@ if not exist ".venv\Scripts\python.exe" (
 call ".venv\Scripts\activate.bat"
 echo [setup] Installing dependencies (this takes a few minutes) ...
 python -m pip install --upgrade pip
-pip install -r requirements_app.txt
+pip install -r requirements_qt.txt
 if errorlevel 1 (
   echo [setup] Dependency install failed - check your network and retry.
   pause
@@ -37,8 +37,9 @@ if errorlevel 1 (
 
 echo.
 echo [setup] DONE. The app is ready.
-echo [setup]   Run it:   python drone_app_tk.py
-echo [setup]   Build exe:  build_exe.bat   -^>  dist\DroneAudioApp\DroneAudioApp.exe
+echo [setup]   Run it (Qt):  python drone_app_qt.py
+echo [setup]   Run it (Tk):  python drone_app_tk.py
+echo [setup]   Build exe:  build_exe_qt.bat   -^>  dist\DroneAudioQt\DroneAudioQt.exe
 echo [setup] NOTE: place your finetuned weights at
 echo [setup]   DFN2_finetune\dpdfnet_finetuned (1).pth
 echo [setup] for the finetuned AI. Without them the app auto-downloads the

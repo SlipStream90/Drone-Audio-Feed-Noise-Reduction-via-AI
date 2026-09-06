@@ -20,12 +20,15 @@ env/
 *.mp3
 *.npy
 *.npz
+*.csv
+*.pdf
 777/
 .dnsmos_cache/
 
 # ── Generated results (session logs, NOT committed) ──
 results/
 results_live/
+profiles/
 DFN2_finetune/__pycache__/
 dpdfnet_repo/
 

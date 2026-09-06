@@ -120,6 +120,37 @@ and [`report_assets/mic_gain_check.png`](report_assets/mic_gain_check.png).
 
 ![App dashboard](report_assets/app_dashboard_stages.png)
 
+## New methods (Qt edition, DSP comparison)
+
+Frequency-block NLMS (1024 taps) vs classic NLMS (256 taps), plus both
+double-talk detectors — measured on a deterministic synthetic 2-mic
+fixture with known speech activity (absolute STOI understated on
+synthetic harmonic speech; trends are what matter):
+
+| Method | DSP-out seg-SNR | DSP-out STOI | Runtime (12 s audio) |
+|---|---|---|---|
+| Noisy input | 0.39 | 0.237 | — |
+| Classic NLMS | 2.06 | 0.260 | 1.4 s |
+| FBLMS + Geigel | 3.53 | 0.283 | 0.3 s |
+| FBLMS + coherence | **4.22** | **0.317** | 0.3 s |
+
+Double-talk freezing vs ground truth (freeze-during-speech /
+freeze-during-noise): Geigel **0.86 / 0.01**, coherence **0.92 / 0.02** —
+both self-calibrating, no tuned threshold. VSS relaxes 0.3 → 0.01 over a
+run. Numbers: [`report_assets/adv_metrics.json`](report_assets/adv_metrics.json).
+
+![Method comparison](report_assets/fig10_method_compare.png)
+
+![DTD masks vs ground truth](report_assets/fig08_dtd_masks.png)
+
+![Qt dashboard](report_assets/qt_dashboard_stages.png)
+
+![Session compare](report_assets/qt_dashboard_compare.png)
+
+The Qt app (`drone_app_qt.py`, classic NLMS by default) adds batch folder
+mode, session compare, airframe JSON profiles, auto PDF reports, and a
+live capture waterfall — see [`README_APP.md`](README_APP.md).
+
 Give [`REPORT_BRIEF.md`](REPORT_BRIEF.md) + the [`report_assets/`](report_assets/)
 folder to Claude to generate the full engineering report.
 
