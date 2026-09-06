@@ -1,7 +1,7 @@
 # Report figures (everything Claude needs for the report)
 
-Canonical pipeline figures (20 s demo segment, seconds 10–30 of the
-drone/speech pair, stereo 2-mic mix, specsub + finetuned torch AI) —
+Canonical pipeline figures (deterministic synthetic 2-mic fixture, 12 s,
+known speech activity; FBLMS + Geigel + spec-sub + finetuned torch AI) —
 these match `demo_metrics_20s.json`:
 
 | File | Shows |
@@ -10,7 +10,7 @@ these match `demo_metrics_20s.json`:
 | fig02_fft_comparison.png | spectra before/after each stage |
 | fig03_spectrogram_noisy.png | noisy input spectrogram |
 | fig04_spectrogram_final.png | final AI output spectrogram |
-| fig05_vad_mask.png | VAD mask (green = speech, NLMS frozen) |
+| fig05_vad_mask.png | DTD freeze mask (green = speech, FBLMS frozen) |
 | fig06_snr_summary.png | seg-SNR bar chart per stage |
 | demo_metrics_20s.json | exact numbers behind fig06 |
 

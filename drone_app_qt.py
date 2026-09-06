@@ -262,23 +262,14 @@ class App(QtWidgets.QMainWindow):
         f3.addLayout(prow)
 
         f4 = self._scroll_section(side, "Pipeline", 300)
-        self.cb_engine = QtWidgets.QComboBox()
-        self.cb_engine.addItems(["classic (NLMS)", "advanced (FBLMS)"])
-        self.cb_engine.currentTextChanged.connect(self._on_engine_change)
-        self._row(f4, "Engine", self.cb_engine)
         self.sp_taps = QtWidgets.QSpinBox()
         self.sp_taps.setRange(64, 4096)
         self.sp_taps.setValue(1024)
-        self._row(f4, "Taps", self.sp_taps)
+        self._row(f4, "Taps (FBLMS)", self.sp_taps)
         self.sp_block = QtWidgets.QSpinBox()
         self.sp_block.setRange(128, 1024)
         self.sp_block.setValue(256)
         self._row(f4, "Block", self.sp_block)
-        self.sp_mu = QtWidgets.QDoubleSpinBox()
-        self.sp_mu.setRange(0.001, 1.0)
-        self.sp_mu.setSingleStep(0.01)
-        self.sp_mu.setValue(0.05)
-        self._row(f4, "mu (classic)", self.sp_mu)
         self.sp_mumin = QtWidgets.QDoubleSpinBox()
         self.sp_mumin.setRange(0.001, 0.5)
         self.sp_mumin.setSingleStep(0.005)
@@ -314,11 +305,6 @@ class App(QtWidgets.QMainWindow):
         self._row(f4, "Gust ratio", self.sp_wind)
         self.e_notch = QtWidgets.QLineEdit("1450,1550,3000")
         self._row(f4, "Notch Hz", self.e_notch)
-        self.sp_vad = QtWidgets.QDoubleSpinBox()
-        self.sp_vad.setRange(0.5, 10.0)
-        self.sp_vad.setSingleStep(0.5)
-        self.sp_vad.setValue(3.0)
-        self._row(f4, "VAD (classic)", self.sp_vad)
         self.cb_post = QtWidgets.QComboBox()
         self.cb_post.addItems(["specsub", "wiener"])
         self._row(f4, "Post-filter", self.cb_post)
@@ -342,15 +328,6 @@ class App(QtWidgets.QMainWindow):
         self.prog.setRange(0, 100)
         f5.addWidget(self.prog)
         side.addStretch(1)
-        self._on_engine_change()
-
-    def _on_engine_change(self):
-        adv = self.cb_engine.currentText().startswith("advanced")
-        for w in (self.sp_block, self.sp_mumin, self.sp_mumax, self.v_vss,
-                  self.cb_dtd, self.sp_dtd, self.v_wind, self.sp_wind):
-            w.setEnabled(adv)
-        for w in (self.sp_mu, self.sp_vad):
-            w.setEnabled(not adv)
 
     def _on_dtd_change(self, text):
         self.sp_dtd.setValue(0.8 if text == "coherence" else 2.0)
@@ -578,18 +555,14 @@ class App(QtWidgets.QMainWindow):
     def collect_opts(self):
         notch = tuple(int(x) for x in self.e_notch.text().split(","))
         return session_tools.clean_opts({
-            "engine": ("advanced" if self.cb_engine.currentText()
-                       .startswith("advanced") else "classic"),
             "use_nlms": self.v_nlms.isChecked(),
             "taps": self.sp_taps.value(), "block": self.sp_block.value(),
-            "mu": self.sp_mu.value(),
             "mu_min": self.sp_mumin.value(), "mu_max": self.sp_mumax.value(),
             "vss": self.v_vss.isChecked(),
             "dtd": self.cb_dtd.currentText(),
             "dtd_thresh": self.sp_dtd.value(),
             "wind_freeze": self.v_wind.isChecked(),
             "wind_ratio": self.sp_wind.value(),
-            "vad_factor": self.sp_vad.value(),
             "notch_freqs": list(notch),
             "postfilter": self.cb_post.currentText(),
             "input_gain_db": self.sp_gain.value(),
@@ -599,11 +572,8 @@ class App(QtWidgets.QMainWindow):
 
     def apply_opts(self, o):
         o = session_tools.clean_opts(o)
-        self.cb_engine.setCurrentText("advanced (FBLMS)" if o["engine"]
-                                      == "advanced" else "classic (NLMS)")
         self.sp_taps.setValue(o["taps"])
         self.sp_block.setValue(o["block"])
-        self.sp_mu.setValue(o["mu"])
         self.sp_mumin.setValue(o["mu_min"])
         self.sp_mumax.setValue(o["mu_max"])
         self.v_vss.setChecked(o["vss"])
@@ -611,13 +581,11 @@ class App(QtWidgets.QMainWindow):
         self.cb_dtd.setCurrentText(o["dtd"])
         self.v_wind.setChecked(o["wind_freeze"])
         self.sp_wind.setValue(o["wind_ratio"])
-        self.sp_vad.setValue(o["vad_factor"])
         self.e_notch.setText(",".join(str(int(f)) for f in o["notch_freqs"]))
         self.cb_post.setCurrentText(o["postfilter"])
         self.sp_gain.setValue(o["input_gain_db"])
         self.v_ai.setChecked(o["use_ai"])
         self.cb_ai.setCurrentText(o["ai_prefer"])
-        self._on_engine_change()
 
     # -- link / capture / input --------------------------------------------------
     def on_test(self):
@@ -856,19 +824,14 @@ class App(QtWidgets.QMainWindow):
                       "postfilter": opts["postfilter"],
                       "hf_gain_db": 3.0,
                       "input_gain_db": opts["input_gain_db"],
+                      "taps": opts["taps"], "block": opts["block"],
+                      "mu_min": opts["mu_min"], "mu_max": opts["mu_max"],
+                      "vss": opts["vss"], "dtd": opts["dtd"],
+                      "dtd_thresh": opts["dtd_thresh"],
+                      "wind_freeze": opts["wind_freeze"],
+                      "wind_ratio": opts["wind_ratio"],
                       "progress_cb": prog}
-            if opts["engine"] == "advanced":
-                dsp_kw.update({k: opts[k] for k in
-                               ("taps", "block", "mu_min", "mu_max", "vss",
-                                "dtd", "wind_freeze", "wind_ratio")})
-                dsp_kw["dtd_thresh"] = (2.0 if opts["dtd"] == "geigel"
-                                        else 0.8)
-                res = dsp_advanced.run_advanced_pipeline(main, ref, fs=self.fs,
-                                                         **dsp_kw)
-            else:
-                dsp_kw.update({"filter_length": opts["taps"], "mu": opts["mu"],
-                               "vad_factor": opts["vad_factor"]})
-                res = dsp_pipeline.run_full_pipeline(main, ref, fs=self.fs,
+            res = dsp_advanced.run_advanced_pipeline(main, ref, fs=self.fs,
                                                      **dsp_kw)
             stages = res["stages"]
             ai_info = "AI disabled by user."
@@ -1006,7 +969,10 @@ class App(QtWidgets.QMainWindow):
         for name, fig in res["figs"].items():
             lab = QtWidgets.QLabel(name.replace("_", " "))
             self.graphs_lay.addWidget(lab)
-            self.graphs_lay.addWidget(FigureCanvasQTAgg(fig))
+            canvas = FigureCanvasQTAgg(fig)
+            wpx, hpx = (fig.get_size_inches() * fig.dpi).astype(int)
+            canvas.setMinimumSize(wpx, hpx)  # force scroll overflow
+            self.graphs_lay.addWidget(canvas)
         self.txt.clear()
         self.txt.append(f"source: {self.source_desc}")
         self.txt.append(f"session: {self.session_dir}")

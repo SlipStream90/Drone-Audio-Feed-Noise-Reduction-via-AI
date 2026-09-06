@@ -15,16 +15,13 @@ DEFAULT_PROFILES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 def default_opts():
-    """Factory defaults for the full pipeline option set (both engines)."""
+    """Factory defaults for the full pipeline option set."""
     return {
-        "engine": "classic",       # "classic" (NLMS) | "advanced" (FBLMS)
         "use_nlms": True,
         "taps": 1024, "block": 256,
-        "mu": 0.05,                # classic only
-        "mu_min": 0.01, "mu_max": 0.3, "vss": True,   # advanced only
+        "mu_min": 0.01, "mu_max": 0.3, "vss": True,
         "dtd": "geigel",           # "geigel" | "coherence" | "off"
         "wind_freeze": True, "wind_ratio": 0.93,
-        "vad_factor": 3.0,         # classic only
         "notch_freqs": [1450, 1550, 3000],
         "postfilter": "specsub",   # "specsub" | "wiener"
         "hf_gain_db": 3.0,
@@ -41,8 +38,8 @@ def clean_opts(opts):
     o["notch_qs"] = tuple(60 if f < 2000 else 40 for f in o["notch_freqs"])
     o["taps"] = int(o["taps"])
     o["block"] = int(o["block"])
-    for k in ("mu", "mu_min", "mu_max", "hf_gain_db", "input_gain_db",
-              "vad_factor", "wind_ratio"):
+    for k in ("mu_min", "mu_max", "hf_gain_db", "input_gain_db",
+              "wind_ratio"):
         o[k] = float(o[k])
     for k in ("use_nlms", "vss", "wind_freeze", "use_ai"):
         o[k] = bool(o[k])
@@ -129,15 +126,11 @@ def run_batch(input_dir, output_dir, opts, progress_cb=None):
         dsp_kw = {k: opts[k] for k in
                   ("use_nlms", "notch_freqs", "notch_qs", "postfilter",
                    "hf_gain_db", "input_gain_db") if k in opts}
-        if opts["engine"] == "advanced":
-            dsp_kw.update({k: opts[k] for k in
-                           ("taps", "block", "mu_min", "mu_max", "vss",
-                            "dtd", "wind_freeze", "wind_ratio")})
-            res = A.run_advanced_pipeline(main, ref, fs=fs, **dsp_kw)
-        else:
-            dsp_kw.update({"filter_length": opts["taps"], "mu": opts["mu"],
-                           "vad_factor": opts["vad_factor"]})
-            res = D.run_full_pipeline(main, ref, fs=fs, **dsp_kw)
+        dsp_kw.update({k: opts[k] for k in
+                       ("taps", "block", "mu_min", "mu_max", "vss",
+                        "dtd", "wind_freeze", "wind_ratio")})
+        dsp_kw["dtd_thresh"] = (2.0 if opts["dtd"] == "geigel" else 0.8)
+        res = A.run_advanced_pipeline(main, ref, fs=fs, **dsp_kw)
         stages = res["stages"]
         ai_info = "AI disabled"
         if opts["use_ai"]:
@@ -153,7 +146,7 @@ def run_batch(input_dir, output_dir, opts, progress_cb=None):
                 np.asarray(x) ** 2))) + 1e-12))
 
         row = {"file": fn, "seconds": round(len(main) / fs, 2),
-               "mode": mode, "engine": opts["engine"],
+               "mode": mode, "dtd": opts["dtd"],
                "postfilter": opts["postfilter"],
                "ai": ai_info[:80],
                "in_dBFS": round(rms(main), 2),

@@ -96,18 +96,21 @@ Two complementary stages:
 Quality is measured with **STOI** (intelligibility), **SNR** improvement, and
 optionally **DNSMOS**.
 
-## Latest results (shipped)
+## Latest results (shipped engine)
 
-20 s demo segment (10 s drone-only warm-up, then speech; 2-mic mix) through
-the full chain — notch + NLMS + adaptive spec-sub + finetuned DPDFNet AI.
-Headline, noisy → final: **+10.9 dB seg-SNR, +13.3 dB SI-SDR, STOI
-0.656 → 0.735**. Full numbers: [`report_figures/demo_metrics_20s.json`](report_figures/demo_metrics_20s.json).
+Deterministic synthetic 2-mic fixture (12 s, known speech activity) through
+the shipped chain — FBLMS + Geigel + notch + adaptive spec-sub + finetuned
+DPDFNet AI. Headline, noisy → final: **seg-SNR 0.39 → 2.79, STOI
+0.237 → 0.313** (STOI understated on synthetic harmonic speech; trends
+valid). Full numbers:
+[`report_figures/demo_metrics_20s.json`](report_figures/demo_metrics_20s.json).
 
-| Stage | Seg-SNR (dB) | SI-SDR (dB) | STOI |
+| Stage | Seg-SNR (dB) | STOI | Level (dBFS) |
 |---|---|---|---|
-| Noisy input | −9.79 | −14.11 | 0.656 |
-| + NLMS + notch + spec-sub | −6.20 | −9.05 | 0.631 |
-| + Finetuned AI | **+1.14** | **−0.80** | **0.735** |
+| Noisy input | 0.39 | 0.237 | −11.4 |
+| + FBLMS + notch | −0.05 | 0.238 | −11.2 |
+| + DSP post-filter | 3.53 | 0.283 | −16.3 |
+| + Finetuned AI | **2.79** | **0.313** | −22.0 |
 
 ![SNR improvement per stage](report_figures/fig06_snr_summary.png)
 
@@ -130,12 +133,13 @@ shifts clip the drone feed and measure strictly worse through NLMS:
 
 ![App dashboard](report_figures/qt_dashboard_stages.png)
 
-## New methods (Qt edition, DSP comparison)
+## Why advanced-only (method comparison)
 
 Frequency-block NLMS (1024 taps) vs classic NLMS (256 taps), plus both
 double-talk detectors — measured on a deterministic synthetic 2-mic
 fixture with known speech activity (absolute STOI understated on
-synthetic harmonic speech; trends are what matter):
+synthetic harmonic speech; trends are what matter). Classic lost on
+every metric at 5x the runtime, so the app ships the FBLMS engine only:
 
 | Method | DSP-out seg-SNR | DSP-out STOI | DSP time (12 s audio) |
 |---|---|---|---|
@@ -170,7 +174,7 @@ run. Numbers: [`report_figures/adv_metrics.json`](report_figures/adv_metrics.jso
 
 ![Session compare](report_figures/qt_dashboard_compare.png)
 
-The Qt app (`drone_app_qt.py`, classic NLMS by default) adds batch folder
+The Qt app (`drone_app_qt.py`, FBLMS engine) adds batch folder
 mode, session compare, airframe JSON profiles, auto PDF reports, and a
 live capture waterfall.
 
