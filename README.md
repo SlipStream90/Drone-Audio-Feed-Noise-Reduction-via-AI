@@ -77,13 +77,16 @@ flowchart LR
 
 Two complementary stages:
 
-1. **Classical DSP front-end** (`nlms+weiner_test.py`, `nlms_updates.py`)
+1. **Classical DSP front-end** (`dsp_pipeline.py`, default engine)
    A 2-mic adaptive-cancellation pipeline:
    - **NLMS** (Normalized Least Mean Squares) adaptive filter to subtract the
      correlated motor noise using a reference mic
    - **Adaptive notch** filters to knock out narrowband rotor harmonics
    - **Spectral subtraction** and **Wiener** post-filters (compared head-to-head)
-   - Optional MVDR beamforming and OM-LSA / VAD stages
+   - VAD-gated updates, HF restore + compression
+   - Advanced alternative (`dsp_advanced.py`): 1024-tap frequency-block NLMS,
+     self-calibrating Geigel/coherence double-talk detection, variable step
+     size, wind-gust freeze + DC/low-cut conditioning
 
 2. **AI post-filter** (`DFN2_finetune/`)
    Fine-tuning of **DPDFNet** (a dual-path RNN speech-enhancement model at
@@ -98,7 +101,7 @@ optionally **DNSMOS**.
 20 s demo segment (10 s drone-only warm-up, then speech; 2-mic mix) through
 the full chain — notch + NLMS + adaptive spec-sub + finetuned DPDFNet AI.
 Headline, noisy → final: **+10.9 dB seg-SNR, +13.3 dB SI-SDR, STOI
-0.656 → 0.735**. Full numbers: [`report_assets/demo_metrics_20s.json`](report_assets/demo_metrics_20s.json).
+0.656 → 0.735**. Full numbers: [`report_figures/demo_metrics_20s.json`](report_figures/demo_metrics_20s.json).
 
 | Stage | Seg-SNR (dB) | SI-SDR (dB) | STOI |
 |---|---|---|---|
@@ -106,19 +109,19 @@ Headline, noisy → final: **+10.9 dB seg-SNR, +13.3 dB SI-SDR, STOI
 | + NLMS + notch + spec-sub | −6.20 | −9.05 | 0.631 |
 | + Finetuned AI | **+1.14** | **−0.80** | **0.735** |
 
-![SNR improvement per stage](report_assets/fig06_snr_summary.png)
+![SNR improvement per stage](report_figures/fig06_snr_summary.png)
 
-![Time-domain pipeline stages](report_assets/fig01_time_domain.png)
+![Time-domain pipeline stages](report_figures/fig01_time_domain.png)
 
-![Noisy input spectrogram](report_assets/fig03_spectrogram_noisy.png)
-![Final AI output spectrogram](report_assets/fig04_spectrogram_final.png)
+![Noisy input spectrogram](report_figures/fig03_spectrogram_noisy.png)
+![Final AI output spectrogram](report_figures/fig04_spectrogram_final.png)
 
 Gain staging is settled at firmware shift `>>16` (bit-exact); hotter
 shifts clip and measure strictly worse — see the table in
 [`REPORT_BRIEF.md`](REPORT_BRIEF.md#4-gain-staging-firmware-shift--app-gain-knob)
-and [`report_assets/mic_gain_check.png`](report_assets/mic_gain_check.png).
+and [`report_figures/mic_gain_check.png`](report_figures/mic_gain_check.png).
 
-![App dashboard](report_assets/app_dashboard_stages.png)
+![App dashboard](report_figures/qt_dashboard_stages.png)
 
 ## New methods (Qt edition, DSP comparison)
 
@@ -145,58 +148,60 @@ With the finetuned AI post-filter on each chain (rank order preserved):
 (On synthetic speech the AI trades pointwise SNR for intelligibility —
 STOI rises on every chain while seg-SNR dips vs DSP-only; the method
 ranking holds at both stages. Numbers:
-[`report_assets/adv_metrics.json`](report_assets/adv_metrics.json).)
+[`report_figures/adv_metrics.json`](report_figures/adv_metrics.json).)
 
 Double-talk freezing vs ground truth (freeze-during-speech /
 freeze-during-noise): Geigel **0.86 / 0.01**, coherence **0.92 / 0.02** —
 both self-calibrating, no tuned threshold. VSS relaxes 0.3 → 0.01 over a
-run. Numbers: [`report_assets/adv_metrics.json`](report_assets/adv_metrics.json).
+run. Numbers: [`report_figures/adv_metrics.json`](report_figures/adv_metrics.json).
 
-![Method comparison](report_assets/fig10_method_compare.png)
+![Method comparison](report_figures/fig10_method_compare.png)
 
-![DTD masks vs ground truth](report_assets/fig08_dtd_masks.png)
+![DTD masks vs ground truth](report_figures/fig08_dtd_masks.png)
 
-![Qt dashboard](report_assets/qt_dashboard_stages.png)
+![Qt dashboard](report_figures/qt_dashboard_stages.png)
 
-![Session compare](report_assets/qt_dashboard_compare.png)
+![Session compare](report_figures/qt_dashboard_compare.png)
 
 The Qt app (`drone_app_qt.py`, classic NLMS by default) adds batch folder
 mode, session compare, airframe JSON profiles, auto PDF reports, and a
 live capture waterfall — see [`README_APP.md`](README_APP.md).
 
-Give [`REPORT_BRIEF.md`](REPORT_BRIEF.md) + the [`report_assets/`](report_assets/)
+Give [`REPORT_BRIEF.md`](REPORT_BRIEF.md) + the [`report_figures/`](report_figures/)
 folder to Claude to generate the full engineering report.
 
 ## Repository Layout
 
 ```mermaid
 graph TD
-    ROOT["NLMS+AI_test"] --> NLMS_TEST["nlms_test.py\nNLMS + Spectral Sub"]
-    ROOT --> NLMS_WIENER["nlms+weiner_test.py\nFull Pipeline + Wiener"]
-    ROOT --> NLMS_UP["nlms_updates.py\nIterative + DNSMOS"]
-    ROOT --> CAP["sound_cap.py\nSerial PCM Capture"]
-    ROOT --> CONV["audio_conv.py\nRAW to WAV"]
-    ROOT --> TRIM["audio_trim.py\nAlign + Warm-up"]
-    ROOT --> CONCAT["concat.py\nLibriSpeech FLAC to WAV"]
+    ROOT["NLMS+AI_test"] --> APP["drone_app_qt.py\nQt GCS Dashboard"]
+    ROOT --> DSP["dsp_pipeline.py\nClassic NLMS Engine"]
+    ROOT --> DSPA["dsp_advanced.py\nFBLMS + DTD Engine"]
+    ROOT --> SESS["session_tools.py\nBatch + Profiles + PDF"]
+    ROOT --> CAP["esp32_client.py\nWiFi Capture"]
+    ROOT --> AI["ai_postfilter.py\nDPDFNet Runtime"]
     ROOT --> DFN["DFN2_finetune/\nModal DPDFNet Fine-tuning"]
-    ROOT --> RESULTS["results/\nPlots + Audio Output"]
-    ROOT --> SEVEN7["777/\nLibriSpeech Samples"]
+    ROOT --> FIGS["report_figures/\nShipped Result Graphs"]
+    ROOT --> FW["ESP32_FIRMWARE.ino\nDrone Firmware"]
 
     style ROOT fill:#1a1b26,stroke:#7aa2f7,color:#c0caf5
-    style RESULTS fill:#1a1b26,stroke:#565f89,color:#565f89
+    style APP fill:#1a1b26,stroke:#3fb950,color:#3fb950
+    style FIGS fill:#1a1b26,stroke:#565f89,color:#565f89
     style DFN fill:#1a1b26,stroke:#bb9af7,color:#bb9af7
 ```
 
 | Path | Purpose |
 |------|---------|
-| `nlms+weiner_test.py` | Full NLMS + notch + spectral-sub vs Wiener feasibility pipeline |
-| `nlms_test.py`, `nlms_updates.py` | NLMS experiments and iterations |
-| `sound_cap.py` | Capture raw PCM audio over serial from the recording device |
-| `audio_conv.py` | Convert captured `.raw` PCM to `.wav` |
-| `audio_trim.py` | Trim / align drone-noise and speech clips, add noise-only warm-up |
-| `concat.py` | Build a clean-speech clip by concatenating LibriSpeech `.flac` files |
-| `DFN2_finetune/` | Modal fine-tuning pipeline for DPDFNet + data prep notebook |
-| `results/` | Generated spectrograms, plots, and output audio (git-ignored) |
+| `drone_app_qt.py` (+ `qt_theme.py`) | Qt dashboard: capture, pipeline, batch, compare, PDF |
+| `dsp_pipeline.py` | Classic engine: VAD-gated NLMS + notch + spec-sub/Wiener |
+| `dsp_advanced.py` | Advanced engine: FBLMS + DTD + VSS + wind/DC |
+| `session_tools.py` | Batch folder→CSV, JSON airframe profiles, PDF reports |
+| `esp32_client.py` | WiFi TCP capture with chunked streaming (live waterfall) |
+| `ai_postfilter.py` | DPDFNet runtime: finetuned `.pth` → base ONNX → bypass |
+| `ESP32_FIRMWARE.ino` | Dual-INMP441 stereo streamer (32-bit I2S, shift >>16) |
+| `DFN2_finetune/` | Modal fine-tuning pipeline for DPDFNet |
+| `report_figures/` | Shipped result graphs + metrics (committed) |
+| `setup.bat` / `requirements_qt.txt` / `build_exe_qt.bat` | Install / deps / exe build |
 
 ## NLMS Algorithm
 
@@ -216,30 +221,22 @@ flowchart TD
 
 ## Requirements
 
-- Python 3.11+
-- `numpy`, `scipy`, `soundfile`, `matplotlib`, `pystoi`, `pyserial`
-- `modal` (for the AI fine-tuning stage)
-
-```bash
-pip install numpy scipy soundfile matplotlib pystoi pyserial modal
-```
+- Python 3.11+, PySide6 (see `requirements_qt.txt`, or just run `setup.bat`)
+- `modal` (only for the AI fine-tuning stage)
 
 ## Usage
 
-**Capture audio from hardware** (streams PCM over serial, e.g. an ESP/MCU mic):
+**Install and run the app:**
 
-```bash
-python sound_cap.py COM5 5      # port, seconds
-python audio_conv.py            # recording.raw -> recording.wav
+```bat
+setup.bat                 # clone-and-run: venv + dependencies
+python drone_app_qt.py    # Qt dashboard (classic NLMS default)
+build_exe_qt.bat          # -> dist\DroneAudioQt\DroneAudioQt.exe
 ```
 
-**Build the test signals** and run the classical pipeline:
-
-```bash
-python concat.py                # LibriSpeech .flac -> clean_speech.wav
-python audio_trim.py            # align + warm-up the drone/speech clips
-python nlms+weiner_test.py      # runs the pipeline, writes results/
-```
+**In the app:** capture the stereo feed (or Demo 2-mic) → pick an
+airframe profile → `RUN PIPELINE` → play/save stages, inspect graphs,
+export the PDF. Batch folder mode and session compare live in their tabs.
 
 **Fine-tune the AI post-filter** on Modal:
 
@@ -250,6 +247,7 @@ modal run DFN2_finetune/dfn_finetune.py
 
 ## Notes
 
-Audio files (`.wav`, `.flac`, `.raw`, `.npy`), the `777/` LibriSpeech sample set,
-and the generated `results/` are excluded from version control via `.gitignore`
-to keep the repository lightweight.
+Audio files (`.wav`, `.flac`, `.raw`, `.npy`), session logs
+(`results_live/`), the exe build (`dist/`), models (`.pth`/`.onnx`), and
+the local `dpdfnet_repo/` checkout are excluded from version control via
+`.gitignore`. The curated graphs in `report_figures/` are committed.

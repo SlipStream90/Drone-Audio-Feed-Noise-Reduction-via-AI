@@ -33,10 +33,10 @@ DFN2_finetune/__pycache__/
 dpdfnet_repo/
 
 # ── Curated results (COMMITTED - latest set for the report) ──
-# report_assets/ holds the shippable figures + metrics. The negations
+# report_figures/ holds the shippable figures + metrics. The negations
 # below keep it committable even if ignore patterns broaden later.
-!report_assets/
-!report_assets/**
+!report_figures/
+!report_figures/**
 
 # ── Models / checkpoints ─────────────────────
 *.pt

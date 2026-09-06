@@ -15,8 +15,8 @@ where continuous quadcopter motor noise dominates. Two-stage system:
 2. **AI post-filter** — DPDFNet (dual-path RNN, 16 kHz) fine-tuned on
    drone-noise mixtures; weights: `DFN2_finetune/dpdfnet_finetuned (1).pth`.
 
-Delivered as a Windows desktop app (`drone_app_tk.py`, Tkinter) built to
-`dist/DroneAudioApp/DroneAudioApp.exe` via PyInstaller. The app captures the
+Delivered as a Windows desktop app (`drone_app_qt.py`, PySide6) built to
+`dist/DroneAudioQt/DroneAudioQt.exe` via PyInstaller. The app captures the
 live stereo feed (L = main mic, R = reference mic) from the drone's ESP32
 over WiFi TCP, runs the full chain, and produces `results/`-style outputs:
 stage WAVs (playable/saveable), dark-theme graphs, metrics + session logs.
@@ -40,7 +40,7 @@ ESP32 (2× INMP441, shared I2S, L=main/R=ref) ──WiFi TCP:8000──▶ app
 Setup: `simulate_two_mics` on `drone_noise_1.wav` + `clean_speech_1.wav`
 (seconds 10–30: 10 s drone-only warm-up then speech), speech_gain=0.6,
 noise_gain 0.8/0.9, 0.5 ms ref delay, 5% speech leakage. Source:
-`report_assets/demo_metrics_20s.json`.
+`report_figures/demo_metrics_20s.json`.
 
 | Stage | Seg-SNR (dB) | SI-SDR (dB) | STOI | Level (dBFS) |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ sprays clipping harmonics into speech bands — measured strictly worse,
 never beneficial, even "only on the noise" (the shift sees the mixed
 signal; speech alone at −26 dBFS still clips 29% at >>11). Speech ~30 dB
 below the motors still sits ~50 dB above the 16-bit noise floor, so
-nothing is lost. Photo: `report_assets/mic_gain_check.png` (clipped vs
+nothing is lost. Photo: `report_figures/mic_gain_check.png` (clipped vs
 clean waveform at the same speech level).
 
 Boosting happens in the app instead: the **Input gain dB** field applies
@@ -108,10 +108,10 @@ noisy-stage card below ~−35 dBFS → boost until −25…−15 dBFS.
    custom STFT modules vs torch 2.13 exporters — not our weights.
    **Resolution:** app runs the finetuned weights via the torch backend
    (verified above); `export_finetuned_to_onnx.py` docstring records the
-   evidence. Consequence: the exe bundles CPU-torch (~730 MB onedir
-   after excluding ~580 MB of unrelated site-packages junk; excludes
-   verified with a full-workload harness during development, see
-   `build_exe.bat`).
+   evidence. Consequence: the exe bundles CPU-torch (~730 MB Tk build,
+   ~846 MB Qt build, after excluding ~580 MB of unrelated site-packages
+   junk; excludes verified with a full-workload harness during
+   development, see `build_exe_qt.bat`).
 2. **VAD settings vs repo scripts.** The repo's VAD (threshold 1.5×,
    ZCR fallback at 0.3×) froze NLMS permanently on these clips (99.7%
    "speech" on pure drone noise → NLMS adapted never → 0 dB effect).
@@ -132,29 +132,27 @@ noisy-stage card below ~−35 dBFS → boost until −25…−15 dBFS.
 
 ## 6. File map (what each thing is)
 
-- `drone_app_tk.py` — Tkinter dashboard (dark GCS theme, header status
-  pills, telemetry cards, sidebar, stages/graphs/metrics tabs).
-- `ui_theme.py` — theme + `StatusIndicator`, `TelemetryCard`,
-  `SectionPanel` (presentation only, no logic).
-- `esp32_client.py` — WiFi TCP capture, MAGIC framing, mono/stereo
-  (loopback-tested bit-exact).
-- `dsp_pipeline.py` — DSP chain + metrics (ports `nlms_updates.py` /
-  `nlms+weiner_test.py` logic; adds `vad_factor` param).
+- `drone_app_qt.py` — Qt dashboard (dark GCS theme, header pills,
+  telemetry cards, sidebar, Stages/Graphs/Metrics/Batch/Compare tabs;
+  classic NLMS default, scrollable pipeline panel, QThread workers).
+- `qt_theme.py` — QSS theme + status pills/cards (presentation only).
+- `esp32_client.py` — WiFi TCP capture with chunked streaming (live
+  waterfall), mono/stereo (loopback-tested bit-exact).
+- `dsp_pipeline.py` — classic engine: VAD-gated NLMS + metrics.
+- `dsp_advanced.py` — advanced engine: FBLMS + DTD + VSS + wind/DC.
+- `session_tools.py` — batch folder→CSV, JSON airframe profiles, PDF.
 - `ai_postfilter.py` — AI backends: finetuned-ONNX → torch `.pth` →
   base dpdfnet2 → bypass (never raises).
-- `app_plots.py` — dark-theme figures matching `results/`.
-- `ESP32_FIRMWARE.ino` — drone ESP32 sketch (dual INMP441, AP +
-  TCP stereo server).
-- `nlms_test.py`, `nlms_updates.py`, `nlms+weiner_test.py` — original
-  research scripts (untouched).
+- `app_plots.py` — dark-theme figures.
+- `ESP32_FIRMWARE.ino` — drone ESP32 sketch (dual INMP441, 32-bit I2S,
+  AP + TCP stereo server).
 - `DFN2_finetune/` — Modal fine-tuning pipeline + finetuned `.pth`.
-- `results/` — original research outputs; `results_live/` — app sessions.
-- `report_assets/` — photos for the report (see Section 7) +
-  `demo_metrics_20s.json` (numbers behind fig06).
-- `build_exe.bat`, `setup.bat`, `requirements_app.txt`, `README_APP.md` —
+- `report_figures/` — photos for the report (see Section 7) +
+  `demo_metrics_20s.json` / `adv_metrics.json` (numbers behind fig06/10).
+- `build_exe_qt.bat`, `setup.bat`, `requirements_qt.txt`, `README_APP.md` —
   build/install/run docs (`setup.bat` = clone-and-run installer).
 
-## 7. Photos for the report (in `report_assets/`)
+## 7. Photos for the report (in `report_figures/`)
 
 Embed these where indicated; all are referenced by the sections above:
 
@@ -167,21 +165,27 @@ Embed these where indicated; all are referenced by the sections above:
 | fig05_vad_mask.png | VAD mask (green = speech, NLMS frozen) | DSP design |
 | fig06_snr_summary.png | seg-SNR bar chart (matches Section-3 table) | Results |
 | mic_gain_check.png | >>11 clipped vs >>14 clean waveform | Gain staging |
-| app_dashboard_stages.png | app: header pills, cards, stage players | Application |
-| app_dashboard_graphs.png | app: embedded graphs tab | Application |
-| app_dashboard_metrics.png | app: metrics + session log tab | Application |
+| qt_dashboard_stages.png | Qt app: header pills, cards, stage players | Application |
+| qt_dashboard_graphs.png | Qt app: embedded graphs tab | Application |
+| qt_dashboard_batch.png | Qt app: batch folder mode | Application |
+| qt_dashboard_compare.png | Qt app: session compare | Application |
+| fig07_adv_stages.png | FBLMS pipeline stage waveforms | Results (new methods) |
+| fig08_dtd_masks.png | ground truth vs Geigel/coherence freeze | DSP design |
+| fig09_vss_mu.png | variable step size over blocks | DSP design |
+| fig10_method_compare.png | classic vs FBLMS, DSP and +AI bars | Results (new methods) |
+| adv_metrics.json | exact numbers behind fig10 | Results (new methods) |
 
 ## 8. How to run / rebuild / verify
 
 ```bat
 setup.bat                 :: clone-and-run install (venv + dependencies)
-python drone_app_tk.py    :: run from source
-build_exe.bat             :: rebuild dist\DroneAudioApp\DroneAudioApp.exe
+python drone_app_qt.py    :: run from source (Qt, classic NLMS default)
+build_exe_qt.bat          :: rebuild dist\DroneAudioQt\DroneAudioQt.exe
 ```
 
 Verified during development: loopback ESP32 capture bit-exact (mono +
-stereo); full GUI end-to-end 22/22 checks; rebuilt exe launches and stays
-alive. Not yet verified: real ESP32 hardware on WiFi (no hardware
+stereo, incl. chunked streaming); full Qt GUI end-to-end 30/30 checks
+(offscreen); rebuilt Qt exe launches and stays alive. Not yet verified: real ESP32 hardware on WiFi (no hardware
 connected during development).
 
 ## 9. REPORT REQUEST (instruction for Claude)

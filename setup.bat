@@ -37,8 +37,7 @@ if errorlevel 1 (
 
 echo.
 echo [setup] DONE. The app is ready.
-echo [setup]   Run it (Qt):  python drone_app_qt.py
-echo [setup]   Run it (Tk):  python drone_app_tk.py
+echo [setup]   Run it:   python drone_app_qt.py
 echo [setup]   Build exe:  build_exe_qt.bat   -^>  dist\DroneAudioQt\DroneAudioQt.exe
 echo [setup] NOTE: place your finetuned weights at
 echo [setup]   DFN2_finetune\dpdfnet_finetuned (1).pth

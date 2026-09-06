@@ -1,4 +1,4 @@
-# Drone Audio GCS - Qt edition (Tkinter app needs only requirements_app.txt)
+# Drone Audio GCS - Qt app dependencies
 numpy>=1.24
 scipy>=1.11
 matplotlib>=3.7

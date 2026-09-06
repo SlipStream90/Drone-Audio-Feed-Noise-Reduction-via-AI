@@ -1,4 +1,4 @@
-# Drone Audio GCS - desktop apps (build to Windows .exe)
+# Drone Audio GCS - Qt desktop app (builds to a Windows .exe)
 
 Live drone-mic feed over WiFi, cleaned with the repo's proven chain:
 
@@ -6,9 +6,9 @@ Live drone-mic feed over WiFi, cleaned with the repo's proven chain:
         -> DPDFNet AI post-filter (YOUR finetuned .pth)
         -> graphs + playable / saveable audio logs
 
-Two editions: **Qt** (`drone_app_qt.py`, PySide6 — current) and Tkinter
-(`drone_app_tk.py`, legacy). No browser/server: real desktop apps
-packaged with PyInstaller into `.exe`.
+Real desktop app (PySide6, no browser/server), packaged with PyInstaller
+into `DroneAudioQt.exe`. Classic NLMS is the default engine; the
+frequency-block NLMS engine is one click away.
 
 ## Qt edition extras
 
@@ -27,33 +27,37 @@ packaged with PyInstaller into `.exe`.
 
 | File | Purpose |
 |---|---|
-| `drone_app_tk.py` | Desktop app (run / build this) |
-| `ui_theme.py` | Dark GCS theme + reusable widgets (no logic) |
-| `esp32_client.py` | ESP32 WiFi TCP capture (MAGIC-framed 16 kHz PCM, mono/stereo) |
-| `dsp_pipeline.py` | Notch + VAD-gated NLMS + adaptive spec-sub / Wiener + HF restore + compression |
+| `drone_app_qt.py` | Qt desktop app (run / build this) |
+| `qt_theme.py` | Dark GCS QSS theme + status pills/cards (no logic) |
+| `esp32_client.py` | ESP32 WiFi TCP capture, chunked streaming, mono/stereo |
+| `dsp_pipeline.py` | Classic engine: VAD-gated NLMS + notch + spec-sub/Wiener + post |
+| `dsp_advanced.py` | Advanced engine: FBLMS + double-talk detection + VSS + wind/DC |
+| `session_tools.py` | Batch folder→CSV, JSON airframe profiles, PDF reports |
 | `ai_postfilter.py` | AI stage: finetuned `.pth` via torch, else base dpdfnet2 ONNX, else bypass |
 | `app_plots.py` | results/-style figures (time, FFT, spectrograms, VAD, SNR bars) |
 | `ESP32_FIRMWARE.ino` | Arduino sketch for the drone ESP32 (AP + TCP audio server) |
 | `export_finetuned_to_onnx.py` | One-time `.pth` -> `.onnx` export (currently blocked, see its docstring) |
 | `setup.bat` | Clone-and-run installer (venv + dependencies) |
-| `build_exe.bat` | One-click PyInstaller build (with verified excludes) |
-| `requirements_app.txt` | Python dependencies for the app |
+| `build_exe_qt.bat` | One-click PyInstaller build (with verified excludes) |
+| `requirements_qt.txt` | Python dependencies for the app |
 
 ## Run from source
 
 ```bat
-pip install -r requirements_app.txt
-python drone_app_tk.py
+pip install -r requirements_qt.txt
+python drone_app_qt.py
 ```
+
+Or `setup.bat` (clone-and-run: creates `.venv`, installs everything).
 
 ## Build the .exe
 
 ```bat
-pip install -r requirements_app.txt
-build_exe.bat
+pip install -r requirements_qt.txt
+build_exe_qt.bat
 ```
 
-Output: `dist\DroneAudioApp\DroneAudioApp.exe` (onedir layout - most
+Output: `dist\DroneAudioQt\DroneAudioQt.exe` (onedir layout - most
 failsafe on Windows, ~730 MB: CPU-torch + scipy + matplotlib; ~580 MB of
 unrelated site-packages junk excluded — verified safe with a
 full-workload harness during development). The first AI run downloads the base dpdfnet2 model
@@ -98,16 +102,17 @@ until it sits around −25…−15 dBFS; already hot → leave at 0.
 
 ## App workflow
 
-1. Get audio: `Capture live` (ESP32) / `Load WAV...` / `Demo 2-mic`
-   (builds main+ref from `drone_noise_1.wav` + `clean_speech_1.wav`).
-2. Set pipeline options (NLMS taps/mu, notch Hz, VAD factor, input gain
-   dB, SpecSub vs Wiener, AI on/off + backend).
-3. `RUN PIPELINE`.
-4. Audio stages tab: play (winsound) + save each stage as WAV.
-5. Graphs tab: time domain, FFT, spectrograms, VAD mask, SNR bars.
+1. Get audio: `Capture live` (ESP32, with live waterfall) / `Load WAV...` /
+   `Demo 2-mic` (built-in synthetic known mix, no sample files needed).
+2. Pick an airframe profile (or defaults: classic NLMS) and tune options
+   (engine, taps/block, DTD, VSS, wind freeze, notch, gain, post-filter, AI).
+3. `RUN PIPELINE` (auto-saves session + PDF report).
+4. Audio stages tab: play (QtMultimedia) + save each stage as WAV.
+5. Graphs tab: time domain, FFT, spectrograms, VAD/DTD mask, SNR bars.
 6. Metrics & log tab: every session auto-saves to
    `results_live\session_YYYYMMDD_HHMMSS\` (stage WAVs + PNGs +
-   `metrics.json` + `notes.txt`), same layout idea as `results/`.
+   `metrics.json` + `notes.txt` + `report.pdf`).
+7. Batch tab / Compare tab for folders and A/B session diffs.
 
 Single-mic live feeds run notch + post-filter + AI (NLMS needs the
 reference mic, so it is skipped with a notice). Stereo ESP32 streams

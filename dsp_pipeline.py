@@ -1,9 +1,11 @@
-"""Classical DSP front-end: pre-emphasis -> VAD-gated NLMS -> notch bank ->
-adaptive spectral-subtraction OR Wiener post-filter -> HF restore + compression.
+"""Classical DSP front-end: pre-emphasis -> VAD-gated time-domain NLMS ->
+notch bank -> adaptive spectral-subtraction OR Wiener post-filter ->
+HF restore + compression.
 
-Faithful port of the proven logic in nlms_updates.py / nlms+weiner_test.py,
-refactored for reuse by the desktop app (no plotting, no file IO inside the
-core; wav helpers included for the app layer).
+Proven 2-mic adaptive-cancellation design (see git history for the
+original research scripts); refactored for the desktop app with no
+plotting and no file IO inside the core (wav helpers included for the
+app layer).
 
 Dependencies: numpy + scipy only (+pystoi optionally for STOI).
 """

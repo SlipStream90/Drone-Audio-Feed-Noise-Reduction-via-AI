@@ -2,8 +2,9 @@
 REM Build DroneAudioQt.exe (PySide6) with PyInstaller (run from project folder).
 REM Needs: pip install -r requirements_qt.txt
 REM Output: dist\DroneAudioQt\DroneAudioQt.exe  (onedir = most failsafe)
-REM Excludes mirror build_exe.bat (verified safe with a full-workload
-REM harness during development). PySide6/QtMultimedia come via PyInstaller hooks.
+REM Excludes were verified safe with a full-workload harness
+REM (DSP + torch AI + base ONNX AI + plots) during development.
+REM PySide6/QtMultimedia come via PyInstaller hooks.
 setlocal
 cd /d "%~dp0"
 if exist dist rmdir /s /q dist

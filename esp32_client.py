@@ -1,6 +1,6 @@
 """ESP32 WiFi audio capture client (TCP).
 
-Protocol (matches sound_cap.py serial framing, carried over WiFi TCP):
+Protocol (MAGIC-framed 16 kHz PCM over WiFi TCP):
     repeating frames of  [MAGIC 4 bytes][PCM payload]
     MAGIC   = b"\\xAA\\x55\\xA5\\x5A"
     payload = FRAME_SAMPLES int16 mono samples (default 512 -> 1024 bytes)

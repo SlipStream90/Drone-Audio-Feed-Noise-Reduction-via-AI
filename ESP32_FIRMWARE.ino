@@ -1,4 +1,4 @@
-/* ESP32 dual-mic streamer -> matches esp32_client.py / drone_app_tk.py
+/* ESP32 dual-mic streamer -> matches esp32_client.py / drone_app_qt.py
  *
  *  - TWO I2S INMP441 microphones on one shared I2S bus, 16 kHz stereo:
  *      MAIN mic (speech + drone noise, near camera)  -> LEFT  (L/R pin = GND)
