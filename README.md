@@ -10,83 +10,84 @@ results.
 
 ```mermaid
 flowchart TD
-    subgraph Hardware["Hardware Capture"]
+    subgraph HW["ESP32 Hardware"]
         MIC1["Main Mic\nSpeech + Noise"]
         MIC2["Reference Mic\nNoise Only"]
+        I2S["Dual INMP441\n32-bit I2S Stereo"]
+        MIC1 --> I2S
+        MIC2 --> I2S
     end
 
-    subgraph DSP["Classical DSP Front-End"]
-        VAD["VAD\nVoice Activity Detection"]
-        NLMS["NLMS Adaptive Filter\n256-tap mu=0.05"]
-        NOTCH["Notch Filters\n1500 Hz + 3000 Hz"]
-        SS{"Post-Filter Choice"}
-        SPEC["Adaptive Spectral\nSubtraction"]
-        WIENER["Wiener\nPost-Filter"]
-        POST["HF Restore +\nCompression"]
+    subgraph LINK["WiFi Link"]
+        TCP["TCP Port 8000\nMAGIC Framed PCM"]
+        I2S --> TCP
     end
 
-    subgraph AI["AI Post-Filter"]
-        MODAL["Modal Platform"]
-        DPDFNet["DPDFNet\nDual-Path RNN\n16 kHz"]
+    subgraph DSP["FBLMS Front-End"]
+        COND["DC Block +\n60 Hz Low-Cut"]
+        DTD["Double-Talk Detect\nGeigel or Coherence"]
+        WIND["Wind-Gust\nFreeze"]
+        FBLMS["FBLMS Filter\n1024 Taps VSS"]
+        NOTCH["Notch Bank\n1450 1550 3000 Hz"]
+        POST["Spec-Sub or Wiener\nHF Restore Compress"]
+        TCP --> COND
+        COND --> FBLMS
+        COND --> DTD
+        COND --> WIND
+        DTD -->|freeze blocks| FBLMS
+        WIND -->|freeze blocks| FBLMS
+        FBLMS --> NOTCH
+        NOTCH --> POST
     end
 
-    subgraph Metrics["Quality Metrics"]
-        STOI_M["STOI\nIntelligibility"]
-        SNR_M["SNR Improvement"]
-        DNSMOS_M["DNSMOS P.835\nSIG / BAK / OVR"]
+    subgraph AI2["AI Post-Filter"]
+        DPDF["DPDFNet\nFinetuned PTH\nTorch CPU"]
+        POST --> DPDF
     end
 
-    MIC1 --> NLMS
-    MIC2 --> NLMS
-    NLMS --> VAD
-    VAD -->|freeze weights during speech| NLMS
-    NLMS --> NOTCH
-    NOTCH --> SS
-    SS -->|Path A| SPEC
-    SS -->|Path B| WIENER
-    SPEC --> POST
-    WIENER --> POST
-    POST --> DPDFNet
-    DPDFNet --> MODAL
-    POST --> SNR_M
-    SPEC --> STOI_M
-    WIENER --> DNSMOS_M
+    subgraph OUT["Session Outputs"]
+        WAV["Stage WAVs\nPlayable Saveable"]
+        PNG["Graphs\nTime FFT Spec"]
+        PDF["PDF Report\nmetrics.json"]
+        DPDF --> WAV
+        DPDF --> PNG
+        POST --> PNG
+        PNG --> PDF
+    end
 ```
 
 ## Processing Pipeline
 
 ```mermaid
 flowchart LR
-    A["Load Audio\n16 kHz"] --> B["Simulate\n2-Mic Setup"]
-    B --> C["High-Pass\n300 Hz"]
-    C --> D["VAD\nEnergy + ZCR"]
-    D --> E["Pre-Emphasis\ncoeff 0.97"]
-    E --> F["NLMS\nAdaptive Filter"]
-    F --> G["De-Emphasis"]
-    G --> H["Notch Filters\n1500 + 3000 Hz"]
-    H --> I{"Spectral Sub\nor Wiener?"}
-    I -->|A: Aggressive| J["Adaptive Spec Sub\nalpha per band"]
-    I -->|B: Smooth| K["Wiener Filter\ngain = SNR / (SNR+1)"]
-    J --> L["HF Restore\n+3 dB at 3 kHz"]
-    L --> M["Compression\n4:1 ratio"]
-    K --> M
-    M --> N["Output WAV\n+ Plots + Metrics"]
+    A["Stereo Capture\nWiFi WAV Demo"] --> B["Input Gain dB\nPeak Limited"]
+    B --> C["DC Block +\n60 Hz Low-Cut"]
+    C --> D["DTD Mask\nGeigel 2x"]
+    D --> E["FBLMS 1024 Taps\nVSS 0.3 to 0.01"]
+    E --> F["De-Emphasis"]
+    F --> G["Notch Bank"]
+    G --> H["Spec-Sub or Wiener\nHF Compress"]
+    H --> I["DPDFNet AI\nFinetuned"]
+    I --> J["Session Bundle\nWAV PNG PDF"]
 ```
 
 ## Approach
 
 Two complementary stages:
 
-1. **Classical DSP front-end** (`dsp_pipeline.py`, default engine)
+1. **Adaptive DSP front-end** (`dsp_advanced.py`, the shipped engine)
    A 2-mic adaptive-cancellation pipeline:
-   - **NLMS** (Normalized Least Mean Squares) adaptive filter to subtract the
-     correlated motor noise using a reference mic
+   - **FBLMS** (frequency-domain block LMS, 1024 taps) to subtract the
+     correlated motor noise using a reference mic — ~21x faster than
+     time-domain NLMS with lower residual
+   - **Double-talk detection** (self-calibrating Geigel or coherence) plus
+     wind-gust freeze instead of an energy VAD with a tuned threshold
+   - **Variable step size** (0.3 → 0.01) for fast convergence plus stability
    - **Adaptive notch** filters to knock out narrowband rotor harmonics
    - **Spectral subtraction** and **Wiener** post-filters (compared head-to-head)
-   - VAD-gated updates, HF restore + compression
-   - Advanced alternative (`dsp_advanced.py`): 1024-tap frequency-block NLMS,
-     self-calibrating Geigel/coherence double-talk detection, variable step
-     size, wind-gust freeze + DC/low-cut conditioning
+   - DC blocker + 60 Hz low-cut conditioning, HF restore + compression
+   - (`dsp_pipeline.py` now holds the shared pieces both stages reuse:
+     notch/post-filters, WAV IO, and the STOI/SNR metrics)
 
 2. **AI post-filter** (`DFN2_finetune/`)
    Fine-tuning of **DPDFNet** (a dual-path RNN speech-enhancement model at
@@ -120,7 +121,8 @@ valid). Full numbers:
 ![Final AI output spectrogram](report_figures/fig04_spectrogram_final.png)
 
 Gain staging is settled at firmware shift `>>16` (bit-exact) — hotter
-shifts clip the drone feed and measure strictly worse through NLMS:
+shifts clip the drone feed and measure strictly worse (measured on the
+pre-removal classic chain; the clipping conclusion is engine-independent):
 
 | Shift | Gain | Clipped | NLMS seg-SNR / STOI |
 |---|---|---|---|
@@ -186,7 +188,7 @@ metrics JSON for the final report.
 ```mermaid
 graph TD
     ROOT["NLMS+AI_test"] --> APP["drone_app_qt.py\nQt GCS Dashboard"]
-    ROOT --> DSP["dsp_pipeline.py\nClassic NLMS Engine"]
+    ROOT --> DSP["dsp_pipeline.py\nShared DSP Utils"]
     ROOT --> DSPA["dsp_advanced.py\nFBLMS + DTD Engine"]
     ROOT --> SESS["session_tools.py\nBatch + Profiles + PDF"]
     ROOT --> CAP["esp32_client.py\nWiFi Capture"]
@@ -204,8 +206,8 @@ graph TD
 | Path | Purpose |
 |------|---------|
 | `drone_app_qt.py` (+ `qt_theme.py`) | Qt dashboard: capture, pipeline, batch, compare, PDF |
-| `dsp_pipeline.py` | Classic engine: VAD-gated NLMS + notch + spec-sub/Wiener |
-| `dsp_advanced.py` | Advanced engine: FBLMS + DTD + VSS + wind/DC |
+| `dsp_pipeline.py` | Shared DSP pieces: notch/post-filters, WAV IO, metrics |
+| `dsp_advanced.py` | Shipped engine: FBLMS + DTD + VSS + wind/DC |
 | `session_tools.py` | Batch folder→CSV, JSON airframe profiles, PDF reports |
 | `esp32_client.py` | WiFi TCP capture with chunked streaming (live waterfall) |
 | `ai_postfilter.py` | DPDFNet runtime: finetuned `.pth` → base ONNX → bypass |
@@ -214,19 +216,20 @@ graph TD
 | `report_figures/` | Shipped result graphs + metrics (committed) |
 | `setup.bat` / `requirements_qt.txt` / `build_exe_qt.bat` | Install / deps / exe build |
 
-## NLMS Algorithm
+## FBLMS Algorithm
 
 ```mermaid
 flowchart TD
-    START["Initialize w = 0, buffer = 0"] --> LOOP["For each sample n"]
-    LOOP --> WRITE["x_buffer writes x_n"]
-    WRITE --> ESTIMATE["y_hat = w dot x_frame"]
-    ESTIMATE --> ERROR["e_n = d_n - y_hat"]
-    ERROR --> CHECK{"VAD[n]?"}
-    CHECK -->|Speech active| FREEZE["Skip weight update"]
-    CHECK -->|Noise only| UPDATE["w += mu * e_n * x / (delta + ||x||2)"]
-    FREEZE --> NEXT["Advance buffer index"]
-    UPDATE --> NEXT
+    START["Init W = 0, Power = 0"] --> LOOP["For each 256-sample block"]
+    LOOP --> FFT["FFT Reference Window\nN = 1024 + 256"]
+    FFT --> OUT["Overlap-Save Output\nlast 256 of IFFT"]
+    OUT --> ERR["e = d - y"]
+    ERR --> DTD{"DTD or Gust\nFreeze?"}
+    DTD -->|Frozen| NEXT["Keep W"]
+    DTD -->|Adapt| GRAD["Constrained Gradient\nZero Last 256"]
+    GRAD --> VSS["VSS Step\n0.3 to 0.01"]
+    VSS --> UPD["W += mu FFT of g"]
+    UPD --> NEXT
     NEXT --> LOOP
 ```
 
@@ -241,7 +244,7 @@ flowchart TD
 
 ```bat
 setup.bat                 # clone-and-run: venv + dependencies
-python drone_app_qt.py    # Qt dashboard (classic NLMS default)
+python drone_app_qt.py    # Qt dashboard (FBLMS engine)
 build_exe_qt.bat          # -> dist\DroneAudioQt\DroneAudioQt.exe
 ```
 
