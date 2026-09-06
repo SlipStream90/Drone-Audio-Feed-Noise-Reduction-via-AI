@@ -1,0 +1,44 @@
+{
+ "noisy": {
+  "snr_db": -16.389,
+  "seg_snr_db": -9.792,
+  "si_sdr_db": -14.111,
+  "stoi": 0.656,
+  "dBFS": -15.47
+ },
+ "nlms": {
+  "snr_db": -12.519,
+  "seg_snr_db": -8.682,
+  "si_sdr_db": -10.352,
+  "stoi": 0.658,
+  "dBFS": -19.13
+ },
+ "notched": {
+  "snr_db": -11.83,
+  "seg_snr_db": -8.577,
+  "si_sdr_db": -9.768,
+  "stoi": 0.659,
+  "dBFS": -19.77
+ },
+ "dsp_out": {
+  "snr_db": -9.918,
+  "seg_snr_db": -6.204,
+  "si_sdr_db": -9.047,
+  "stoi": 0.631,
+  "dBFS": -21.59
+ },
+ "ai_finetuned": {
+  "snr_db": 2.409,
+  "seg_snr_db": 1.142,
+  "si_sdr_db": -0.797,
+  "stoi": 0.735,
+  "dBFS": -33.5
+ },
+ "ai_base": {
+  "snr_db": -9.918,
+  "seg_snr_db": -6.204,
+  "si_sdr_db": -9.047,
+  "stoi": 0.631,
+  "dBFS": -21.59
+ }
+}

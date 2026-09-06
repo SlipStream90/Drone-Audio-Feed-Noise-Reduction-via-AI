@@ -6,6 +6,7 @@ __pycache__/
 .Python
 build/
 dist/
+*.spec
 *.egg-info/
 .venv/
 venv/
@@ -22,9 +23,17 @@ env/
 777/
 .dnsmos_cache/
 
-# ── Generated results ────────────────────────
+# ── Generated results (session logs, NOT committed) ──
 results/
+results_live/
 DFN2_finetune/__pycache__/
+dpdfnet_repo/
+
+# ── Curated results (COMMITTED - latest set for the report) ──
+# report_assets/ holds the shippable figures + metrics. The negations
+# below keep it committable even if ignore patterns broaden later.
+!report_assets/
+!report_assets/**
 
 # ── Models / checkpoints ─────────────────────
 *.pt

@@ -93,6 +93,36 @@ Two complementary stages:
 Quality is measured with **STOI** (intelligibility), **SNR** improvement, and
 optionally **DNSMOS**.
 
+## Latest results (shipped)
+
+20 s demo segment (10 s drone-only warm-up, then speech; 2-mic mix) through
+the full chain — notch + NLMS + adaptive spec-sub + finetuned DPDFNet AI.
+Headline, noisy → final: **+10.9 dB seg-SNR, +13.3 dB SI-SDR, STOI
+0.656 → 0.735**. Full numbers: [`report_assets/demo_metrics_20s.json`](report_assets/demo_metrics_20s.json).
+
+| Stage | Seg-SNR (dB) | SI-SDR (dB) | STOI |
+|---|---|---|---|
+| Noisy input | −9.79 | −14.11 | 0.656 |
+| + NLMS + notch + spec-sub | −6.20 | −9.05 | 0.631 |
+| + Finetuned AI | **+1.14** | **−0.80** | **0.735** |
+
+![SNR improvement per stage](report_assets/fig06_snr_summary.png)
+
+![Time-domain pipeline stages](report_assets/fig01_time_domain.png)
+
+![Noisy input spectrogram](report_assets/fig03_spectrogram_noisy.png)
+![Final AI output spectrogram](report_assets/fig04_spectrogram_final.png)
+
+Gain staging is settled at firmware shift `>>16` (bit-exact); hotter
+shifts clip and measure strictly worse — see the table in
+[`REPORT_BRIEF.md`](REPORT_BRIEF.md#4-gain-staging-firmware-shift--app-gain-knob)
+and [`report_assets/mic_gain_check.png`](report_assets/mic_gain_check.png).
+
+![App dashboard](report_assets/app_dashboard_stages.png)
+
+Give [`REPORT_BRIEF.md`](REPORT_BRIEF.md) + the [`report_assets/`](report_assets/)
+folder to Claude to generate the full engineering report.
+
 ## Repository Layout
 
 ```mermaid
