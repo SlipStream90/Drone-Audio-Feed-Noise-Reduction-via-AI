@@ -14,6 +14,14 @@ these match `demo_metrics_20s.json`:
 | fig06_snr_summary.png | seg-SNR bar chart per stage |
 | demo_metrics_20s.json | exact numbers behind fig06 |
 
+Playable samples (4 s each, synthetic fixture, same chain — GitHub plays
+these inline):
+
+| File | Content |
+|---|---|
+| sample_noisy.wav | pre-pipeline input (speech + drone noise) |
+| sample_final_ai.wav | post-pipeline AI output |
+
 New-methods figures (deterministic synthetic 2-mic fixture with known
 speech activity; absolute STOI understated on synthetic harmonic speech,
 trends valid) — numbers in `adv_metrics.json`:

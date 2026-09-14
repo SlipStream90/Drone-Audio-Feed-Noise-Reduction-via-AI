@@ -37,6 +37,9 @@ dpdfnet_repo/
 # below keep it committable even if ignore patterns broaden later.
 !report_figures/
 !report_figures/**
+# playable pre/post audio samples (short clips, ~125 KB each)
+!report_figures/sample_noisy.wav
+!report_figures/sample_final_ai.wav
 
 # ── Models / checkpoints ─────────────────────
 *.pt

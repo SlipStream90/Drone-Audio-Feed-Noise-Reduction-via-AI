@@ -113,6 +113,10 @@ valid). Full numbers:
 | + DSP post-filter | 3.53 | 0.283 | −16.3 |
 | + Finetuned AI | **2.79** | **0.313** | −22.0 |
 
+Listen (4 s synthetic sample, GitHub plays these inline):
+[pre-pipeline input](report_figures/sample_noisy.wav) →
+[post-pipeline AI output](report_figures/sample_final_ai.wav).
+
 ![SNR improvement per stage](report_figures/fig06_snr_summary.png)
 
 ![Time-domain pipeline stages](report_figures/fig01_time_domain.png)
