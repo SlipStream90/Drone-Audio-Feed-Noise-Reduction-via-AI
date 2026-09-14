@@ -14,7 +14,7 @@ these match `demo_metrics_20s.json`:
 | fig06_snr_summary.png | seg-SNR bar chart per stage |
 | demo_metrics_20s.json | exact numbers behind fig06 |
 
-Playable samples (4 s each, synthetic fixture, same chain — GitHub plays
+Playable samples (30 s each, synthetic fixture, same chain — GitHub plays
 these inline):
 
 | File | Content |
