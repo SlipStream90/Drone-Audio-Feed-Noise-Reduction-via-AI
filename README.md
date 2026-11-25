@@ -215,6 +215,10 @@ graph TD
 | `session_tools.py` | Batch folder→CSV, JSON airframe profiles, PDF reports |
 | `esp32_client.py` | WiFi TCP capture with chunked streaming (live waterfall) |
 | `ai_postfilter.py` | DPDFNet runtime: finetuned `.pth` → base ONNX → bypass |
+| `capture_audio.py` | CLI capture from the drone: writes `_noisy`, `_dsp`, `_dpdfnet` WAVs |
+| `eval_metrics.py` | Reference-free metrics (levels, noise floor, DNSMOS) → `metrics/` |
+| `tests/test_gui_headless.py` | Headless GUI test (no hardware): Load WAV, pipeline, simulated capture |
+| `litewing_auto_demo/` + `litewing_audio_task.h` | LiteWing flight sketch + audio streamer task |
 | `ESP32_FIRMWARE.ino` | Dual-INMP441 stereo streamer (32-bit I2S, shift >>16) |
 | `DFN2_finetune/` | Modal fine-tuning pipeline for DPDFNet |
 | `report_figures/` | Shipped result graphs + metrics (committed) |
@@ -255,6 +259,42 @@ build_exe_qt.bat          # -> dist\DroneAudioQt\DroneAudioQt.exe
 **In the app:** capture the stereo feed (or Demo 2-mic) → pick an
 airframe profile → `RUN PIPELINE` → play/save stages, inspect graphs,
 export the PDF. Batch folder mode and session compare live in their tabs.
+
+**Three outputs per run:** `noisy` (main mic, unprocessed), `dsp_out`
+(FBLMS + notch + post-filter only), and `ai_out` (the fine-tuned DPDFNet
+alone on the noisy main mic). The intermediate stages are saved too.
+
+**Your own recordings:** `Load WAV...` takes the drone's stereo capture
+directly (left = main mic, right = reference mic; split automatically) or a
+mono file plus an optional reference file, then runs the same pipeline.
+
+**Live capture:** `Capture live` saves the raw stereo capture to
+`results_live/captures/capture_<stamp>_noisy.wav` immediately; the
+*Auto-run pipeline after capture* checkbox then runs DSP + DPDFNet.
+The same flow is available on the command line:
+
+```bat
+python capture_audio.py --seconds 8     # -> *_noisy.wav, *_dsp.wav, *_dpdfnet.wav
+```
+
+**Backup AI backends** (not used by default; pick in the *AI backend*
+dropdown or with `--ai-prefer`):
+
+- `clearvoice` - ClearerVoice-Studio `MossFormerGAN_SE_16K`
+  (`pip install clearvoice`, needs torch; run from a Python 3.12/3.13 env,
+  it is not bundled in the exe; set `CLEARVOICE_MODEL` to change model).
+- `reuse` - NVIDIA RE-USE GGUF through the audio.cpp runtime
+  (`models/reuse-nemotronlabs-f32.gguf` + `tools/audio_cuda/`, CUDA build
+  v0.9.6; falls back to CPU).
+
+**Metrics** for any set of captures: `python eval_metrics.py` writes
+`metrics/metrics.json|csv` and `summary.png` (no clean reference exists for
+real drone audio, so levels, noise floor, and DNSMOS P.835 are used).
+
+**Exe layout:** `build_exe_qt.bat` (set `DRONE_OUT` to change the output
+folder) freezes the app and copies `DFN2_finetune/*.pth`,
+`dpdfnet_repo/model/`, `models/` and `tools/audio_cuda/` next to the exe; the
+exe looks for them there.
 
 **Fine-tune the AI post-filter** on Modal:
 

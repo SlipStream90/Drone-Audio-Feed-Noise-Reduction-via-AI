@@ -42,7 +42,7 @@ STAGE_LABELS = [("noisy", "1. Noisy input (L main)"),
                 ("nlms", "2. After adaptive filter"),
                 ("notched", "3. After notch bank"),
                 ("dsp_out", "4. After DSP post-filter"),
-                ("ai_out", "5. Final AI output")]
+                ("ai_out", "5. DPDFNet only (on noisy)")]
 
 
 class Worker(QtCore.QObject):
@@ -223,6 +223,10 @@ class App(QtWidgets.QMainWindow):
         self.v_framed = QtWidgets.QCheckBox("Framed stream (MAGIC header)")
         self.v_framed.setChecked(True)
         f1.addWidget(self.v_framed)
+        self.v_autorun = QtWidgets.QCheckBox(
+            "Auto-run pipeline after capture")
+        self.v_autorun.setChecked(True)
+        f1.addWidget(self.v_autorun)
         b = QtWidgets.QHBoxLayout()
         b_test = QtWidgets.QPushButton("Test link")
         b_test.clicked.connect(self.on_test)
@@ -316,7 +320,7 @@ class App(QtWidgets.QMainWindow):
         self.v_ai.setChecked(True)
         f4.addWidget(self.v_ai)
         self.cb_ai = QtWidgets.QComboBox()
-        self.cb_ai.addItems(["auto", "torch", "finetuned_onnx", "onnx_base"])
+        self.cb_ai.addItems(["auto", "torch", "finetuned_onnx", "onnx_base", "clearvoice", "reuse"])
         self._row(f4, "AI backend", self.cb_ai)
 
         f5 = self._section(side, "Actions")
@@ -516,7 +520,7 @@ class App(QtWidgets.QMainWindow):
     def _busy(self):
         return self._thread is not None and self._thread.isRunning()
 
-    def _start_worker(self, fn, on_done):
+    def _start_worker(self, fn, on_done, progress_sink=None):
         if self._busy():
             QtWidgets.QMessageBox.warning(self, "Busy",
                                           "A task is already running.")
@@ -526,18 +530,35 @@ class App(QtWidgets.QMainWindow):
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.status.connect(self.statusbar.showMessage)
-        self._worker.progress.connect(
-            lambda f: self.prog.setValue(int(f * 100)))
+        sink = progress_sink if progress_sink is not None else self.prog
+        # queued onto the GUI thread via a Slot (a lambda would run
+        # setValue() in the worker thread -> unsafe, can crash)
+        self._progress_sink = sink
+        self._worker.progress.connect(self._on_progress)
         self._worker.chunk.connect(self.on_live_chunk)
-        self._worker.done.connect(on_done)
-        self._worker.done.connect(lambda _: self._thread.quit())
+        # completion callbacks always run on the GUI thread (plain closures
+        # would otherwise execute in the worker thread and touch widgets)
+        self._done_cb = on_done
+        self._worker.done.connect(self._dispatch_done)
+        self._worker.done.connect(lambda _, t=self._thread: t.quit())
         self._worker.error.connect(self._on_error)
-        self._worker.error.connect(lambda _: self._thread.quit())
+        self._worker.error.connect(lambda _, t=self._thread: t.quit())
         self._thread.finished.connect(self._worker.deleteLater)
         self._thread.finished.connect(self._thread.deleteLater)
         self._thread.finished.connect(self._on_worker_gone)
         self._thread.start()
         return True
+
+    @Slot(object)
+    def _dispatch_done(self, payload):
+        cb = getattr(self, "_done_cb", None)
+        if cb is not None:
+            cb(payload)
+
+    @Slot(float)
+    def _on_progress(self, f):
+        sink = getattr(self, "_progress_sink", None) or self.prog
+        sink.setValue(int(max(0.0, min(1.0, f)) * 100))
 
     @Slot()
     def _on_worker_gone(self):
@@ -553,7 +574,7 @@ class App(QtWidgets.QMainWindow):
 
     # -- options ---------------------------------------------------------------
     def collect_opts(self):
-        notch = tuple(int(x) for x in self.e_notch.text().split(","))
+        notch = session_tools._parse_notch_freqs(self.e_notch.text())
         return session_tools.clean_opts({
             "use_nlms": self.v_nlms.isChecked(),
             "taps": self.sp_taps.value(), "block": self.sp_block.value(),
@@ -591,27 +612,46 @@ class App(QtWidgets.QMainWindow):
     def on_test(self):
         if self._busy():
             return
-        host, port = self.e_host.text().strip(), self.e_port.text().strip()
+        host = self.e_host.text().strip()
+        try:
+            port = int(self.e_port.text().strip())
+        except ValueError:
+            QtWidgets.QMessageBox.critical(self, "Input",
+                                           "Port must be a number.")
+            return
+        if not host:
+            QtWidgets.QMessageBox.critical(self, "Input",
+                                           "ESP32 host is empty.")
+            return
         self.statusbar.showMessage(f"Testing {host}:{port} ...")
         self.ind_link.set("LINK ...", "warn")
 
         def fn(w):
             try:
-                c = esp32_client.ESP32AudioClient(host, int(port))
+                c = esp32_client.ESP32AudioClient(host, port)
                 c.test_connection()
                 w.status.emit(f"Link OK: {host}:{port} reachable.")
             except Exception as ex:  # noqa: BLE001
                 w.error.emit(f"Cannot reach ESP32 at {host}:{port}: {ex}")
-        self._start_worker(fn, lambda _: None)
+                return
+            w.done.emit({"ok": True})
+
+        def on_done(_):
+            self.ind_link.set("LINK OK", "ok")
+
+        self._start_worker(fn, on_done)
 
     def on_capture(self):
         try:
             secs = float(self.e_secs.text())
-            port = int(self.e_port.text())
+            port = int(self.e_port.text().strip())
             assert secs > 0
+            assert 1 <= port <= 65535
+            secs = min(secs, esp32_client.MAX_CAPTURE_S)
         except (ValueError, AssertionError):
             QtWidgets.QMessageBox.critical(self, "Input",
-                                           "Seconds and port must be numbers.")
+                                           "Seconds must be 1-300, "
+                                           "port 1-65535.")
             return
         host = self.e_host.text().strip()
         stereo = self.cb_ch.currentText().startswith("Stereo")
@@ -650,49 +690,96 @@ class App(QtWidgets.QMainWindow):
             self.v_input.setText("input: " + res["desc"])
             self.ind_link.set("LINK OK", "ok")
             self.ind_input.set("INPUT READY", "info")
-            self.statusbar.showMessage("Captured. Press RUN PIPELINE.")
-            QtWidgets.QMessageBox.information(self, "Capture done",
-                                              res["desc"])
+            # like capture_audio.py: the raw capture is written to disk
+            # immediately (never lost even if the pipeline is not run)
+            saved = ""
+            try:
+                cdir = os.path.join(RESULTS_ROOT, "captures")
+                os.makedirs(cdir, exist_ok=True)
+                cpath = os.path.join(
+                    cdir, "capture_" + time.strftime("%Y%m%d_%H%M%S")
+                    + "_noisy.wav")
+                audio = (np.column_stack([res["main"], res["ref"]])
+                         if res["ref"] is not None else res["main"])
+                dsp_pipeline.save_wav(cpath, audio, self.fs)
+                saved = cpath
+            except Exception as ex:  # noqa: BLE001
+                saved = f"(raw save failed: {ex})"
+            self.last_capture_path = saved
+            self.statusbar.showMessage(f"Captured. Raw saved: {saved}")
+            if self.v_autorun.isChecked():
+                QtCore.QTimer.singleShot(400, self.on_run)
+            else:
+                QtWidgets.QMessageBox.information(
+                    self, "Capture done",
+                    res["desc"] + "\nRaw saved: " + saved
+                    + "\nPress RUN PIPELINE.")
         self._start_worker(fn, on_done)
 
     @Slot(object)
     def on_live_chunk(self, arr):
-        a = np.asarray(arr)
-        ch0 = (a[:, 0] if a.ndim == 2 else a).astype(np.float32) / 32768.0
-        peak = float(np.max(np.abs(ch0))) + 1e-12
-        db = int(np.clip(20 * np.log10(peak), -60, 0))
-        self.live_lvl.setValue(db)
-        n = len(ch0)
-        self._wf_buf = np.concatenate([self._wf_buf[n:], ch0[-len(self._wf_buf):]]) \
-            if n < len(self._wf_buf) else ch0[-len(self._wf_buf):]
-        import scipy.signal as ss
-        f, t, Sxx = ss.spectrogram(self._wf_buf, fs=self.fs, nperseg=256,
-                                   noverlap=192)
-        Sdb = 10 * np.log10(Sxx + 1e-12)
-        if self._wf_img is None:
-            self._wf_img = self.wf_ax.imshow(
-                Sdb, aspect="auto", origin="lower", cmap="inferno",
-                vmin=-80, vmax=0,
-                extent=[0, len(self._wf_buf) / self.fs, 0, 4000])
-        else:
-            self._wf_img.set_data(Sdb)
-            self._wf_img.set_extent(
-                [0, len(self._wf_buf) / self.fs, 0, 4000])
-        self.wf_canvas.draw_idle()
+        try:
+            a = np.asarray(arr)
+            if a.size == 0:
+                return
+            ch0 = ((a[:, 0] if a.ndim == 2 else a).astype(np.float32)
+                   / 32768.0)
+            peak = float(np.max(np.abs(ch0))) + 1e-12
+            db = int(np.clip(20 * np.log10(peak), -60, 0))
+            self.live_lvl.setValue(db)
+            n = len(ch0)
+            if n < len(self._wf_buf):
+                self._wf_buf = np.concatenate(
+                    [self._wf_buf[n:], ch0[-len(self._wf_buf):]])
+            else:
+                self._wf_buf = ch0[-len(self._wf_buf):]
+            import scipy.signal as ss
+            _, _, Sxx = ss.spectrogram(self._wf_buf, fs=self.fs,
+                                       nperseg=256, noverlap=192)
+            Sdb = 10 * np.log10(Sxx + 1e-12)
+            if self._wf_img is None:
+                self._wf_img = self.wf_ax.imshow(
+                    Sdb, aspect="auto", origin="lower", cmap="inferno",
+                    vmin=-80, vmax=0,
+                    extent=[0, len(self._wf_buf) / self.fs, 0, 4000])
+            else:
+                self._wf_img.set_data(Sdb)
+                self._wf_img.set_extent(
+                    [0, len(self._wf_buf) / self.fs, 0, 4000])
+            self.wf_canvas.draw_idle()
+        except Exception:  # noqa: BLE001 — live meter must never break capture
+            pass
 
     def on_load_wav(self):
         if self._busy():
             return
         p, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Main mic WAV", "", "WAV audio (*.wav)")
+            self, "Drone WAV (stereo = main+ref, or mono main)", "",
+            "WAV audio (*.wav)")
         if not p:
             return
-        r, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Reference mic WAV? (Cancel = single-mic)", "",
-            "WAV audio (*.wav)")
+        r = ""
+        try:
+            chans, _ = dsp_pipeline.load_wav_channels(p, self.fs)
+        except Exception as ex:  # noqa: BLE001
+            self.statusbar.showMessage(f"Load failed: {ex}")
+            return
+        stereo = len(chans) >= 2
+        if not stereo:
+            r, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self, "Reference mic WAV? (Cancel = single-mic)", "",
+                "WAV audio (*.wav)")
 
         def fn(w):
             try:
+                if stereo:
+                    n = min(len(chans[0]), len(chans[1]))
+                    main, ref = chans[0][:n], chans[1][:n]
+                    w.done.emit({
+                        "main": main, "ref": ref, "clean": None,
+                        "desc": f"file {os.path.basename(p)} "
+                                "(stereo: L=main, R=ref)"})
+                    return
                 main, fs = dsp_pipeline.load_wav(p, self.fs)
                 ref, desc = None, f"file {os.path.basename(p)}"
                 if r:
@@ -806,6 +893,7 @@ class App(QtWidgets.QMainWindow):
                 self, "Single-mic mode",
                 "No reference mic: adaptive filter skipped, "
                 "notch + post-filter + AI run on the main mic.")
+        self.on_stop()
         main, ref, clean = self.main, self.ref, self.clean_ref
         self.prog.setValue(0)
         self.ind_ai.set("PROCESSING", "warn")
@@ -822,7 +910,7 @@ class App(QtWidgets.QMainWindow):
                       "notch_freqs": opts["notch_freqs"],
                       "notch_qs": opts["notch_qs"],
                       "postfilter": opts["postfilter"],
-                      "hf_gain_db": 3.0,
+                      "hf_gain_db": opts["hf_gain_db"],
                       "input_gain_db": opts["input_gain_db"],
                       "taps": opts["taps"], "block": opts["block"],
                       "mu_min": opts["mu_min"], "mu_max": opts["mu_max"],
@@ -838,7 +926,7 @@ class App(QtWidgets.QMainWindow):
             if opts["use_ai"]:
                 w.status.emit("AI post-filter ...")
                 ai_out, ai_info = ai_postfilter.enhance_with_ai(
-                    stages["dsp_out"], self.fs, prefer=opts["ai_prefer"])
+                    stages["noisy"], self.fs, prefer=opts["ai_prefer"])
                 stages["ai_out"] = np.asarray(ai_out, dtype=np.float64)
                 w.progress.emit(0.92)
             res["ai_info"] = ai_info
@@ -1032,12 +1120,18 @@ class App(QtWidgets.QMainWindow):
 
     def on_save_stage(self, key):
         src = self.stage_files.get(key)
-        if not src:
+        if not src or not os.path.isfile(src):
+            QtWidgets.QMessageBox.information(self, "Save",
+                                              "No audio for that stage yet.")
             return
         dst, _ = QtWidgets.QFileDialog.getSaveFileName(
             self, "Save stage WAV", f"{key}.wav", "WAV audio (*.wav)")
         if dst:
-            shutil.copyfile(src, dst)
+            try:
+                shutil.copyfile(src, dst)
+            except OSError as ex:
+                QtWidgets.QMessageBox.critical(self, "Save", str(ex))
+                return
             self.statusbar.showMessage(f"Saved {key} -> {dst}")
 
     def on_open_folder(self):
@@ -1088,10 +1182,14 @@ class App(QtWidgets.QMainWindow):
         self.batch_prog.setValue(0)
 
         def fn(w):
-            rows, csvp = session_tools.run_batch(
-                src, dst, opts,
-                progress_cb=lambda msg, f: (w.status.emit(msg),
-                                            w.progress.emit(f)))
+            try:
+                rows, csvp = session_tools.run_batch(
+                    src, dst, opts,
+                    progress_cb=lambda msg, f: (w.status.emit(msg),
+                                                w.progress.emit(f)))
+            except Exception as ex:  # noqa: BLE001
+                w.error.emit(str(ex))
+                return
             w.done.emit({"rows": rows, "csv": csvp})
 
         def on_done(res):
@@ -1109,11 +1207,9 @@ class App(QtWidgets.QMainWindow):
             self.statusbar.showMessage(f"Batch done: {res['csv']}")
             QtWidgets.QMessageBox.information(self, "Batch",
                                               f"{len(rows)} files.\n{res['csv']}")
-        if not self._start_worker(fn, on_done):
+        if not self._start_worker(fn, on_done,
+                                     progress_sink=self.batch_prog):
             return
-        # route batch progress to batch bar: reuse prog via extra link
-        self._worker.progress.connect(
-            lambda f: self.batch_prog.setValue(int(f * 100)))
 
     def _open_batch_csv(self):
         if self._batch_csv and os.path.isfile(self._batch_csv):
@@ -1146,20 +1242,26 @@ class App(QtWidgets.QMainWindow):
         except Exception as ex:  # noqa: BLE001
             QtWidgets.QMessageBox.critical(self, "Compare", str(ex))
             return
-        fa, fb = ma.get("metrics", {}).get("full", {}), \
-            mb.get("metrics", {}).get("full", {})
-        la, lb = ma.get("metrics", {}).get("level_db", {}), \
-            mb.get("metrics", {}).get("level_db", {})
+        ma = ma if isinstance(ma, dict) else {}
+        mb = mb if isinstance(mb, dict) else {}
+        fa = (ma.get("metrics", {}) or {}).get("full", {}) or {}
+        fb = (mb.get("metrics", {}) or {}).get("full", {}) or {}
+        la = (ma.get("metrics", {}) or {}).get("level_db", {}) or {}
+        lb = (mb.get("metrics", {}) or {}).get("level_db", {}) or {}
         rows = []
         stages = sorted(set(list(fa) + list(fb) + list(la) + list(lb)))
         for st in stages:
             for metric in ("seg_snr_db", "si_sdr_db", "stoi"):
                 va = (fa.get(st, {}) or {}).get(metric)
                 vb = (fb.get(st, {}) or {}).get(metric)
+                if isinstance(va, bool) or isinstance(vb, bool):
+                    continue
                 if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
                     rows.append((f"{st} {metric}", va, vb, vb - va))
             if st in la and st in lb:
-                rows.append((f"{st} dBFS", la[st], lb[st], lb[st] - la[st]))
+                va, vb = la[st], lb[st]
+                if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+                    rows.append((f"{st} dBFS", va, vb, vb - va))
         self.cmp_table.setRowCount(len(rows))
         for i, (name, va, vb, dd) in enumerate(rows):
             fmt = lambda v: f"{v:.3f}" if isinstance(v, float) else str(v)
@@ -1171,7 +1273,12 @@ class App(QtWidgets.QMainWindow):
                 it.setForeground(QtGui.QColor(qt_theme.OK if dd >= 0
                                               else qt_theme.ERR))
             self.cmp_table.setItem(i, 3, it)
-        oa, ob = ma.get("opts", {}), mb.get("opts", {})
+        oa = ma.get("opts", {}) or {}
+        ob = mb.get("opts", {}) or {}
+        if not isinstance(oa, dict):
+            oa = {}
+        if not isinstance(ob, dict):
+            ob = {}
         lines = ["-- parameter diff (A vs B) --"]
         for k in sorted(set(list(oa) + list(ob))):
             va, vb = oa.get(k, "?"), ob.get(k, "?")
@@ -1181,6 +1288,16 @@ class App(QtWidgets.QMainWindow):
         lines.append(f"A ai: {ma.get('ai', '?')}")
         lines.append(f"B ai: {mb.get('ai', '?')}")
         self.cmp_params.setPlainText("\n".join(lines))
+
+    def closeEvent(self, event):
+        try:
+            self.on_stop()
+            if self._thread is not None and self._thread.isRunning():
+                self._thread.quit()
+                self._thread.wait(2000)
+        except Exception:  # noqa: BLE001
+            pass
+        event.accept()
 
 
 def main():

@@ -30,19 +30,48 @@ def default_opts():
     }
 
 
+def _parse_notch_freqs(value):
+    """Accept list/tuple/comma-string; fall back to default on garbage."""
+    if isinstance(value, str):
+        value = value.split(",")
+    try:
+        freqs = [int(float(x)) for x in (value or [])]
+        freqs = [f for f in freqs if 0 < f < 8000]
+        return tuple(freqs) if freqs else tuple(default_opts()["notch_freqs"])
+    except (TypeError, ValueError):
+        return tuple(default_opts()["notch_freqs"])
+
+
 def clean_opts(opts):
     """Coerce a preset dict to valid types (JSON stores tuples as lists)."""
     o = default_opts()
-    o.update(opts or {})
-    o["notch_freqs"] = tuple(int(x) for x in o["notch_freqs"])
+    if isinstance(opts, dict):
+        o.update(opts)
+    o["notch_freqs"] = _parse_notch_freqs(o.get("notch_freqs"))
     o["notch_qs"] = tuple(60 if f < 2000 else 40 for f in o["notch_freqs"])
-    o["taps"] = int(o["taps"])
-    o["block"] = int(o["block"])
+    try:
+        o["taps"] = max(64, int(o.get("taps", 1024)))
+    except (TypeError, ValueError):
+        o["taps"] = 1024
+    try:
+        o["block"] = max(1, int(o.get("block", 256)))
+    except (TypeError, ValueError):
+        o["block"] = 256
     for k in ("mu_min", "mu_max", "hf_gain_db", "input_gain_db",
               "wind_ratio"):
-        o[k] = float(o[k])
+        try:
+            o[k] = float(o.get(k, default_opts()[k]))
+        except (TypeError, ValueError):
+            o[k] = default_opts()[k]
     for k in ("use_nlms", "vss", "wind_freeze", "use_ai"):
-        o[k] = bool(o[k])
+        o[k] = bool(o.get(k, default_opts()[k]))
+    if o.get("dtd") not in ("geigel", "coherence", "off"):
+        o["dtd"] = "geigel"
+    if o.get("postfilter") not in ("specsub", "wiener"):
+        o["postfilter"] = "specsub"
+    if o.get("ai_prefer") not in ("auto", "torch", "finetuned_onnx",
+                                  "onnx_base"):
+        o["ai_prefer"] = "auto"
     return o
 
 # ---------------------------------------------------------------------------
@@ -134,7 +163,7 @@ def run_batch(input_dir, output_dir, opts, progress_cb=None):
         stages = res["stages"]
         ai_info = "AI disabled"
         if opts["use_ai"]:
-            enh, ai_info = AI.enhance_with_ai(stages["dsp_out"], fs,
+            enh, ai_info = AI.enhance_with_ai(stages["noisy"], fs,
                                              prefer=opts["ai_prefer"])
             stages["ai_out"] = np.asarray(enh, dtype=np.float64)
         final = stages.get("ai_out", stages["dsp_out"])
@@ -169,8 +198,13 @@ def run_batch(input_dir, output_dir, opts, progress_cb=None):
                         (i + 1) / len(files))
 
     csv_path = os.path.join(output_dir, "metrics.csv")
+    fields = []
+    for r in rows:
+        for k in r:
+            if k not in fields:
+                fields.append(k)
     with open(csv_path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     return rows, csv_path
@@ -186,7 +220,10 @@ def make_pdf_report(session_dir, out_name="report.pdf"):
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.figure import Figure
 
-    with open(os.path.join(session_dir, "metrics.json")) as f:
+    meta_path = os.path.join(session_dir, "metrics.json")
+    if not os.path.isfile(meta_path):
+        raise FileNotFoundError(f"metrics.json not found in {session_dir}")
+    with open(meta_path) as f:
         meta = json.load(f)
     metrics = meta.get("metrics", {})
     pngs = sorted(f for f in os.listdir(session_dir) if f.endswith(".png"))
@@ -215,9 +252,11 @@ def make_pdf_report(session_dir, out_name="report.pdf"):
         head = f"  {'stage':10s} {'segSNR':>8s} {'SI-SDR':>8s} {'STOI':>7s}"
         cover += [head]
         for k in keys:
-            m = full[k]
-            cover += [f"  {k:10s} {m.get('seg_snr_db', float('nan')):8.2f} "
-                      f"{m.get('si_sdr_db', float('nan')):8.2f} "
+            m = full[k] or {}
+            def _num(v):
+                return v if isinstance(v, (int, float)) else float("nan")
+            cover += [f"  {k:10s} {_num(m.get('seg_snr_db')):8.2f} "
+                      f"{_num(m.get('si_sdr_db')):8.2f} "
                       f"{m.get('stoi', '?')}"]
     else:
         cover += ["", "levels dBFS (no clean reference):"]

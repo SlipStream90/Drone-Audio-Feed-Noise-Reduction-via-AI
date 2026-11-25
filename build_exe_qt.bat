@@ -1,18 +1,20 @@
 @echo off
 REM Build DroneAudioQt.exe (PySide6) with PyInstaller (run from project folder).
 REM Needs: pip install -r requirements_qt.txt
-REM Output: dist\DroneAudioQt\DroneAudioQt.exe  (onedir = most failsafe)
+REM Output: %DRONE_OUT%\DroneAudioQt\DroneAudioQt.exe  (onedir = most failsafe)
 REM Excludes were verified safe with a full-workload harness
 REM (DSP + torch AI + base ONNX AI + plots) during development.
 REM PySide6/QtMultimedia come via PyInstaller hooks.
 setlocal
+if not defined DRONE_OUT set DRONE_OUT=dist
 cd /d "%~dp0"
-if exist dist rmdir /s /q dist
+if exist %DRONE_OUT% rmdir /s /q %DRONE_OUT%
 if exist build rmdir /s /q build
 del /q DroneAudioQt.spec 2>nul
 python -m PyInstaller --noconfirm --clean --onedir --windowed ^
-  --name DroneAudioQt ^
+  --name DroneAudioQt --distpath %DRONE_OUT% ^
   --collect-submodules scipy ^
+  --hidden-import einops ^
   --exclude-module cv2 ^
   --exclude-module spacy --exclude-module thinc --exclude-module murmurhash ^
   --exclude-module cymem --exclude-module preshed --exclude-module srsly ^
@@ -43,6 +45,15 @@ python -m PyInstaller --noconfirm --clean --onedir --windowed ^
   --exclude-module matplotlib.tests --exclude-module numpy.tests ^
   --exclude-module scipy.tests ^
   drone_app_qt.py
+REM RE-USE runtime + model live NEXT TO the exe (not frozen into it)
+if exist tools\audio_cuda (
+  xcopy /e /i /y tools\audio_cuda %DRONE_OUT%\DroneAudioQt\tools\audio_cuda >nul
+) else if exist tools\audio.cpp (
+  xcopy /e /i /y tools\audio.cpp %DRONE_OUT%\DroneAudioQt\tools\audio.cpp >nul
+)
+if exist DFN2_finetune xcopy /i /y DFN2_finetune\*.pth %DRONE_OUT%\DroneAudioQt\DFN2_finetune\ >nul
+if exist dpdfnet_repo\model xcopy /e /i /y dpdfnet_repo\model %DRONE_OUT%\DroneAudioQt\dpdfnet_repo\model >nul
+if exist models xcopy /e /i /y models %DRONE_OUT%\DroneAudioQt\models >nul
 echo.
-echo EXE at: dist\DroneAudioQt\DroneAudioQt.exe
+echo EXE at: %DRONE_OUT%\DroneAudioQt\DroneAudioQt.exe
 pause

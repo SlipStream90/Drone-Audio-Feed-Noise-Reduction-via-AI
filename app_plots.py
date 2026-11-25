@@ -30,12 +30,16 @@ def _style(fig, axes):
 
 
 def fig_time_domain(stages, fs):
-    order = [k for k in ("noisy", "nlms", "notched", "dsp_out", "ai_out")
-             if k in stages]
-    colors = ["#ff7b72", "#f0883e", "#ffa657", "#3fb950", "#58a6ff"]
+    stages = stages or {}
+    order = [k for k in ("noisy", "nlms", "notched", "dsp_out", "ai_out",
+                                "reuse_out")
+             if k in stages and np.asarray(stages[k]).size]
+    colors = ["#ff7b72", "#f0883e", "#ffa657", "#3fb950", "#58a6ff",
+              "#d2a8ff"]
     names = {"noisy": "Main mic - noisy input", "nlms": "After NLMS",
              "notched": "After NLMS + notch",
-             "dsp_out": "After DSP post-filter", "ai_out": "Final AI output"}
+             "dsp_out": "After DSP post-filter", "ai_out": "DPDFNet only",
+             "reuse_out": "RE-USE"}
     fig = Figure(figsize=(10, 2.2 * max(len(order), 1) + 1), dpi=100)
     axs = fig.subplots(len(order), 1)
     if len(order) == 1:
@@ -54,12 +58,13 @@ def fig_time_domain(stages, fs):
 
 
 def fig_fft_comparison(stages, fs):
-    order = [k for k in ("noisy", "nlms", "dsp_out", "ai_out")
+    order = [k for k in ("noisy", "nlms", "dsp_out", "ai_out", "reuse_out")
              if k in stages][:4]
     while len(order) < 4:
         order.append(order[-1])
     labels = {"noisy": "Noisy input", "nlms": "After NLMS",
-              "dsp_out": "After DSP post-filter", "ai_out": "Final AI output"}
+              "dsp_out": "After DSP post-filter", "ai_out": "DSP + DPDFNet",
+             "reuse_out": "RE-USE"}
     colors = ["#ff7b72", "#f0883e", "#3fb950", "#58a6ff"]
     fig = Figure(figsize=(10, 6), dpi=100)
     axs = fig.subplots(2, 2)
@@ -100,7 +105,9 @@ def fig_spectrogram(audio, fs, title, ylim=4000):
 def fig_vad_mask(audio, vad, fs):
     fig = Figure(figsize=(10, 3.6), dpi=100)
     axs = fig.subplots(2, 1)
-    t = np.arange(len(audio)) / fs
+    n = min(len(audio), len(vad))
+    audio, vad = np.asarray(audio)[:n], np.asarray(vad)[:n]
+    t = np.arange(n) / fs
     axs[0].plot(t, audio, color="#58a6ff", linewidth=0.5)
     axs[0].set_title("Main mic signal", fontsize=9)
     axs[1].fill_between(t, np.asarray(vad, dtype=float), color="#3fb950",

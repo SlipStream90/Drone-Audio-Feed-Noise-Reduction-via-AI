@@ -1,0 +1,150 @@
+{
+  "generated": "2026-11-25 21:00:03",
+  "note": "reference-free metrics; DNSMOS P.835 local ONNX; higher MOS / lower noise floor = better",
+  "captures": {
+    "capture_20261125_181931_noisy.wav": {
+      "noisy": {
+        "description": "main mic (ch0), unprocessed",
+        "rms_dbfs": -15.126193390807819,
+        "peak_dbfs": 8.686661818707667e-12,
+        "noise_floor_dbfs": -24.15916952503559,
+        "dyn_range_db": 11.187397559370797,
+        "dnsmos_sig": 1.0718344474447214,
+        "dnsmos_bak": 2.2295215285957526,
+        "dnsmos_ovr": 1.1245959471144065,
+        "delta_noise_floor_dbfs": 0.0,
+        "delta_dnsmos_sig": 0.0,
+        "delta_dnsmos_bak": 0.0,
+        "delta_dnsmos_ovr": 0.0
+      },
+      "dsp": {
+        "description": "DSP only",
+        "rms_dbfs": -22.33203650680602,
+        "peak_dbfs": -4.8919791305413645,
+        "noise_floor_dbfs": -32.249085117277325,
+        "dyn_range_db": 13.157166548575479,
+        "dnsmos_sig": 1.427594128831352,
+        "dnsmos_bak": 2.2183635487415074,
+        "dnsmos_ovr": 1.3287405902565745,
+        "delta_noise_floor_dbfs": -8.089915592241734,
+        "delta_dnsmos_sig": 0.3557596813866306,
+        "delta_dnsmos_bak": -0.01115797985424516,
+        "delta_dnsmos_ovr": 0.20414464314216807
+      },
+      "dpdfnet_only": {
+        "description": "AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)",
+        "rms_dbfs": -27.562393188476562,
+        "peak_dbfs": -9.12967300415039,
+        "noise_floor_dbfs": -60.209154510498045,
+        "dyn_range_db": 37.486232948303225,
+        "dnsmos_sig": 1.2754043158805797,
+        "dnsmos_bak": 2.254919972329946,
+        "dnsmos_ovr": 1.3144123769615341,
+        "delta_noise_floor_dbfs": -36.04998498546246,
+        "delta_dnsmos_sig": 0.20356986843585823,
+        "delta_dnsmos_bak": 0.02539844373419342,
+        "delta_dnsmos_ovr": 0.18981642984712765
+      },
+      "old_dsp_plus_ai": {
+        "description": "capture_20261125_181931_noisy_final.wav",
+        "rms_dbfs": -22.332028433755045,
+        "peak_dbfs": -4.892162468515389,
+        "noise_floor_dbfs": -32.24900583756367,
+        "dyn_range_db": 13.157047755145037,
+        "dnsmos_sig": 1.4313798679452672,
+        "dnsmos_bak": 2.226013109515607,
+        "dnsmos_ovr": 1.3319367347438371,
+        "delta_noise_floor_dbfs": -8.089836312528082,
+        "delta_dnsmos_sig": 0.3595454205005457,
+        "delta_dnsmos_bak": -0.0035084190801457638,
+        "delta_dnsmos_ovr": 0.20734078762943065
+      }
+    },
+    "capture_20261125_182626_noisy.wav": {
+      "noisy": {
+        "description": "main mic (ch0), unprocessed",
+        "rms_dbfs": -16.44504132238299,
+        "peak_dbfs": -0.4362135056119807,
+        "noise_floor_dbfs": -20.048235257429514,
+        "dyn_range_db": 5.496412474027618,
+        "dnsmos_sig": 1.6289997434904138,
+        "dnsmos_bak": 1.3580165931065906,
+        "dnsmos_ovr": 1.2488863558065233,
+        "delta_noise_floor_dbfs": 0.0,
+        "delta_dnsmos_sig": 0.0,
+        "delta_dnsmos_bak": 0.0,
+        "delta_dnsmos_ovr": 0.0
+      },
+      "dsp": {
+        "description": "DSP only",
+        "rms_dbfs": -22.137077238399115,
+        "peak_dbfs": -5.625522889348467,
+        "noise_floor_dbfs": -31.303062752775155,
+        "dyn_range_db": 12.796006966316774,
+        "dnsmos_sig": 2.2482692796511925,
+        "dnsmos_bak": 1.8871656312181528,
+        "dnsmos_ovr": 1.6808304046723448,
+        "delta_noise_floor_dbfs": -11.25482749534564,
+        "delta_dnsmos_sig": 0.6192695361607787,
+        "delta_dnsmos_bak": 0.5291490381115622,
+        "delta_dnsmos_ovr": 0.4319440488658215
+      },
+      "dpdfnet_only": {
+        "description": "AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)",
+        "rms_dbfs": -27.746667861938477,
+        "peak_dbfs": -4.038183212280273,
+        "noise_floor_dbfs": -52.29420623779297,
+        "dyn_range_db": 29.363499450683594,
+        "dnsmos_sig": 3.2331027605704854,
+        "dnsmos_bak": 3.1868265369793747,
+        "dnsmos_ovr": 2.6095502548518303,
+        "delta_noise_floor_dbfs": -32.24597098036345,
+        "delta_dnsmos_sig": 1.6041030170800716,
+        "delta_dnsmos_bak": 1.828809943872784,
+        "delta_dnsmos_ovr": 1.360663899045307
+      },
+      "old_dsp_plus_ai": {
+        "description": "capture_20261125_182626_noisy_final.wav",
+        "rms_dbfs": -22.137072986290978,
+        "peak_dbfs": -5.6257423113634495,
+        "noise_floor_dbfs": -31.30288768149407,
+        "dyn_range_db": 12.795879911191609,
+        "dnsmos_sig": 2.240925009034399,
+        "dnsmos_bak": 1.8899721296460872,
+        "dnsmos_ovr": 1.6823267579612107,
+        "delta_noise_floor_dbfs": -11.254652424064556,
+        "delta_dnsmos_sig": 0.6119252655439851,
+        "delta_dnsmos_bak": 0.5319555365394966,
+        "delta_dnsmos_ovr": 0.4334404021546874
+      },
+      "reuse": {
+        "description": "capture_20261125_182626_noisy_reuse.wav",
+        "rms_dbfs": -25.75267018211074,
+        "peak_dbfs": -6.591359130976225,
+        "noise_floor_dbfs": -120.0,
+        "dyn_range_db": 99.61189014821784,
+        "dnsmos_sig": 2.8814545055260528,
+        "dnsmos_bak": 4.089480466600488,
+        "dnsmos_ovr": 2.676981580450391,
+        "delta_noise_floor_dbfs": -99.95176474257049,
+        "delta_dnsmos_sig": 1.252454762035639,
+        "delta_dnsmos_bak": 2.7314638734938974,
+        "delta_dnsmos_ovr": 1.4280952246438676
+      },
+      "clearvoice": {
+        "description": "capture_20261125_182626_noisy_clearvoice.wav",
+        "rms_dbfs": -23.938203751614164,
+        "peak_dbfs": -0.0002650763516936566,
+        "noise_floor_dbfs": -72.28473876761471,
+        "dyn_range_db": 53.71200867194734,
+        "dnsmos_sig": 3.3917228439186076,
+        "dnsmos_bak": 4.146960376402129,
+        "dnsmos_ovr": 3.149533089002307,
+        "delta_noise_floor_dbfs": -52.2365035101852,
+        "delta_dnsmos_sig": 1.7627231004281938,
+        "delta_dnsmos_bak": 2.7889437832955384,
+        "delta_dnsmos_ovr": 1.900646733195784
+      }
+    }
+  }
+}

@@ -41,6 +41,25 @@ dpdfnet_repo/
 !report_figures/sample_noisy.wav
 !report_figures/sample_final_ai.wav
 
+# ── Local envs, exe builds, runtimes, downloaded weights ──
+.venv_cv/
+dist_exe/
+dist*/
+checkpoints/
+models/
+tools/audio_cuda/
+tools/audio.cpp/
+tools/audio_cuda_dl/
+tools/arduino-cli*
+tools/litewing-upstream/
+tools/build/
+*.log
+gui_test.log
+
+# ── Curated metrics (COMMITTED) ──────────────
+!metrics/
+!metrics/*
+
 # ── Models / checkpoints ─────────────────────
 *.pt
 *.pth

@@ -46,6 +46,28 @@ def load_wav(path, target_fs=FS):
     return audio, target_fs
 
 
+def load_wav_channels(path, target_fs=FS):
+    """Load a WAV keeping channels. Returns (list_of_1d_float64, fs).
+    Stereo drone captures are ch0 = MAIN mic, ch1 = REF mic."""
+    from scipy.io import wavfile
+    fs, data = wavfile.read(path)
+    fs = int(fs)
+    if data.ndim == 1:
+        data = data[:, None]
+    if np.issubdtype(data.dtype, np.integer):
+        data = data.astype(np.float64) / float(np.iinfo(data.dtype).max + 1)
+    else:
+        data = data.astype(np.float64)
+    chans = []
+    for c in range(data.shape[1]):
+        x = data[:, c]
+        if fs != target_fs:
+            x = scipy_signal.resample(x, int(len(x) * target_fs / fs))
+        peak = np.max(np.abs(x)) + 1e-9
+        chans.append(x / peak if peak > 1.0 else x)
+    return chans, target_fs
+
+
 def save_wav(path, audio, fs=FS):
     audio = np.asarray(audio, dtype=np.float64)
     audio = np.clip(audio, -1.0, 1.0)
@@ -68,11 +90,12 @@ def pre_emphasis(audio, coeff=0.97):
 
 
 def de_emphasis(audio, coeff=0.97):
-    out = np.empty_like(audio)
-    out[0] = audio[0]
-    for i in range(1, len(audio)):
-        out[i] = audio[i] + coeff * out[i - 1]
-    return out
+    x = np.nan_to_num(np.asarray(audio, dtype=np.float64),
+                      nan=0.0, posinf=0.0, neginf=0.0)
+    if x.size == 0:
+        return x
+    # lfilter(b=[1], a=[1,-coeff]) is the exact vectorised form.
+    return scipy_signal.lfilter([1.0], [1.0, -float(coeff)], x)
 
 # ---------------------------------------------------------------------------
 # VAD
@@ -115,9 +138,15 @@ def adaptive_vad_threshold(d_hp, fs=FS, warmup_s=8.0, factor=3.0,
 
 def nlms_filter(d, x, vad_mask, filter_length=256, mu=0.05, delta=1e-6,
                 progress_cb=None, fs=FS):
-    d = np.asarray(d, dtype=np.float64)
-    x = np.asarray(x, dtype=np.float64)
-    L = int(filter_length)
+    d = np.nan_to_num(np.asarray(d, dtype=np.float64),
+                      nan=0.0, posinf=0.0, neginf=0.0)
+    x = np.nan_to_num(np.asarray(x, dtype=np.float64),
+                      nan=0.0, posinf=0.0, neginf=0.0)
+    n_min = min(len(d), len(x))
+    d, x = d[:n_min], x[:n_min]
+    if n_min == 0:
+        raise ValueError("nlms_filter: empty input signal")
+    L = max(1, int(filter_length))
     N = len(d)
     w = np.zeros(L)
     x_buf = np.zeros(L)
@@ -130,7 +159,8 @@ def nlms_filter(d, x, vad_mask, filter_length=256, mu=0.05, delta=1e-6,
         x_frame = x_buf[(buf_idx - offsets) % L]
         y_hat = float(np.dot(w, x_frame))
         e[n] = d[n] - y_hat
-        if not vad_mask[n]:
+        gated = bool(vad_mask[n]) if n < len(vad_mask) else False
+        if not gated:
             norm = delta + float(np.dot(x_frame, x_frame))
             w += (mu * e[n] * x_frame) / norm
         buf_idx = (buf_idx + 1) % L
@@ -152,11 +182,21 @@ def notch_filter(audio, fs, freq, q):
 
 def apply_notch_filters(audio, fs=FS, freqs=(1450, 1550, 3000),
                         qs=(30, 30, 40)):
-    out = np.asarray(audio, dtype=np.float64)
+    out = np.nan_to_num(np.asarray(audio, dtype=np.float64),
+                        nan=0.0, posinf=0.0, neginf=0.0)
     applied = []
-    for f, q in zip(freqs, qs):
+    for f, q in zip(freqs or (), qs or ()):
+        try:
+            f, q = float(f), float(q)
+        except (TypeError, ValueError):
+            continue
+        if not (0 < f < fs / 2) or not (q > 0):
+            applied.append(f"skip {f}Hz")
+            continue
         out = notch_filter(out, fs, f, q)
-        applied.append(f"{f}Hz Q={q}")
+        applied.append(f"{f:g}Hz Q={q:g}")
+    if not applied:
+        applied.append("none")
     return out, applied
 
 # ---------------------------------------------------------------------------
@@ -249,8 +289,13 @@ def segmental_snr(clean, processed, fs=FS, frame_ms=20.0):
 
 def compute_metrics(clean, processed, fs=FS):
     n = min(len(clean), len(processed))
-    clean = np.asarray(clean[:n], dtype=np.float64)
-    proc = np.asarray(processed[:n], dtype=np.float64)
+    if n == 0:
+        return {"snr_db": 0.0, "seg_snr_db": 0.0, "si_sdr_db": 0.0,
+                "stoi": None}
+    clean = np.nan_to_num(np.asarray(clean[:n], dtype=np.float64),
+                          nan=0.0, posinf=0.0, neginf=0.0)
+    proc = np.nan_to_num(np.asarray(processed[:n], dtype=np.float64),
+                         nan=0.0, posinf=0.0, neginf=0.0)
     out = {}
     sig_pwr = float(np.mean(clean ** 2))
     noise_pwr = float(np.mean((proc - clean) ** 2))

@@ -17,6 +17,7 @@
  *  Board: "ESP32 Dev Module", Arduino core. No extra libraries needed.
  */
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <driver/i2s.h>
 
 #define AP_SSID   "DRONE_AUDIO"
@@ -48,6 +49,8 @@ WiFiServer server(TCP_PORT);
 void setup() {
   Serial.begin(115200);
   WiFi.softAP(AP_SSID, AP_PASS);
+  WiFi.setSleep(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);  // never sleep the radio mid-stream
   Serial.print("AP IP: "); Serial.println(WiFi.softAPIP());
   server.begin();
 

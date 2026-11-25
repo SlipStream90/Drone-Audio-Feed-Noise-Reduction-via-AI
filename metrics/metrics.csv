@@ -1,0 +1,11 @@
+capture,variant,description,rms_dbfs,peak_dbfs,noise_floor_dbfs,dyn_range_db,dnsmos_sig,dnsmos_bak,dnsmos_ovr,delta_noise_floor_dbfs,delta_dnsmos_sig,delta_dnsmos_bak,delta_dnsmos_ovr
+capture_20261125_181931_noisy.wav,noisy,"main mic (ch0), unprocessed",-15.126,0.0,-24.159,11.187,1.072,2.23,1.125,0.0,0.0,0.0,0.0
+capture_20261125_181931_noisy.wav,dsp,DSP only,-22.332,-4.892,-32.249,13.157,1.428,2.218,1.329,-8.09,0.356,-0.011,0.204
+capture_20261125_181931_noisy.wav,dpdfnet_only,"AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)",-27.562,-9.13,-60.209,37.486,1.275,2.255,1.314,-36.05,0.204,0.025,0.19
+capture_20261125_181931_noisy.wav,old_dsp_plus_ai,capture_20261125_181931_noisy_final.wav,-22.332,-4.892,-32.249,13.157,1.431,2.226,1.332,-8.09,0.36,-0.004,0.207
+capture_20261125_182626_noisy.wav,noisy,"main mic (ch0), unprocessed",-16.445,-0.436,-20.048,5.496,1.629,1.358,1.249,0.0,0.0,0.0,0.0
+capture_20261125_182626_noisy.wav,dsp,DSP only,-22.137,-5.626,-31.303,12.796,2.248,1.887,1.681,-11.255,0.619,0.529,0.432
+capture_20261125_182626_noisy.wav,dpdfnet_only,"AI: finetuned .pth via torch (dpdfnet_finetuned (1).pth, cpu)",-27.747,-4.038,-52.294,29.363,3.233,3.187,2.61,-32.246,1.604,1.829,1.361
+capture_20261125_182626_noisy.wav,old_dsp_plus_ai,capture_20261125_182626_noisy_final.wav,-22.137,-5.626,-31.303,12.796,2.241,1.89,1.682,-11.255,0.612,0.532,0.433
+capture_20261125_182626_noisy.wav,reuse,capture_20261125_182626_noisy_reuse.wav,-25.753,-6.591,-120.0,99.612,2.881,4.089,2.677,-99.952,1.252,2.731,1.428
+capture_20261125_182626_noisy.wav,clearvoice,capture_20261125_182626_noisy_clearvoice.wav,-23.938,-0.0,-72.285,53.712,3.392,4.147,3.15,-52.237,1.763,2.789,1.901

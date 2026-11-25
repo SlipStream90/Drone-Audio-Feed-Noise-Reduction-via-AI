@@ -17,10 +17,11 @@ Only stdlib + numpy. Safe to bundle into a PyInstaller exe.
 """
 
 import socket
-import struct
 import time
 
 import numpy as np
+
+MAX_CAPTURE_S = 300.0
 
 MAGIC = b"\xAA\x55\xA5\x5A"
 DEFAULT_FRAME_SAMPLES = 512
@@ -66,13 +67,20 @@ class ESP32AudioClient:
 
     def test_connection(self):
         """Quick check: can we open a TCP connection to the ESP32?"""
-        s = socket.create_connection((self.host, self.port),
-                                     timeout=self.timeout)
-        s.close()
-        return True
+        s = None
+        try:
+            s = socket.create_connection((self.host, self.port),
+                                         timeout=self.timeout)
+            return True
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except OSError:
+                    pass
 
     # -- low-level readers ------------------------------------------------
-    def _read_exact(self, n):
+    def _read_exact(self, n, partial_ok=False):
         buf = bytearray()
         while len(buf) < n:
             try:
@@ -82,6 +90,8 @@ class ESP32AudioClient:
                     "Timed out waiting for audio from ESP32 "
                     "(is it streaming?)") from ex
             if not chunk:
+                if partial_ok and buf:
+                    return bytes(buf)  # keep short final payload
                 raise ESP32ConnectionError(
                     "ESP32 closed the connection mid-stream")
             buf.extend(chunk)
@@ -128,9 +138,14 @@ class ESP32AudioClient:
         """Streaming capture: invokes on_chunk(int16 array) per chunk while
         capturing (mono: (K,), stereo: (K, 2)). Returns the full array at
         the end, like capture(). Powers live level meters + waterfalls."""
+        seconds = float(seconds)
+        if not np.isfinite(seconds) or seconds <= 0:
+            raise ValueError("capture seconds must be positive")
+        seconds = min(seconds, MAX_CAPTURE_S)
         if not self.connected:
             self.connect()
-        target_samples = int(self.sample_rate * float(seconds))
+        chunk_seconds = min(max(float(chunk_seconds), 0.05), seconds)
+        target_samples = int(self.sample_rate * seconds)
         chunk_samples = max(1, int(self.sample_rate * float(chunk_seconds)))
         payload_len = self.frame_samples * self.channels * 2  # int16 bytes
 
@@ -166,14 +181,17 @@ class ESP32AudioClient:
         while got < target_samples and not stream_ended:
             try:
                 if self.framed:
-                    payload = self._read_exact(payload_len)
+                    payload = self._read_exact(payload_len, partial_ok=True)
                     pending.extend(payload)
                     pcm.extend(payload)
-                    got += self.frame_samples
-                    hdr = self._read_exact(4)
-                    if hdr != MAGIC:
-                        if not self._sync_magic():
-                            stream_ended = True
+                    got += len(payload) // (self.channels * 2)
+                    if len(payload) < payload_len:
+                        stream_ended = True  # short final frame: keep it
+                    else:
+                        hdr = self._read_exact(4)
+                        if hdr != MAGIC:
+                            if not self._sync_magic():
+                                stream_ended = True
                 else:
                     need = min(payload_len,
                                (target_samples - got) * self.channels * 2)

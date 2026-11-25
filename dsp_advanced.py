@@ -15,14 +15,21 @@ FS = 16000
 # DC + low-frequency (wind) conditioning — always safe, applied to inputs
 
 
+def _sanitize(audio):
+    """Coerce to finite float64; non-finite samples become 0."""
+    x = np.asarray(audio, dtype=np.float64)
+    if x.size == 0:
+        return x
+    return np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+
+
 def dc_blocker(audio):
     """First-order DC blocker: y = x - x[-1] + 0.995*y[-1]."""
-    x = np.asarray(audio, dtype=np.float64)
-    y = np.empty_like(x)
-    y[0] = x[0]
-    for i in range(1, len(x)):
-        y[i] = x[i] - x[i - 1] + 0.995 * y[i - 1]
-    return y
+    x = _sanitize(audio)
+    if x.size == 0:
+        return x
+    # lfilter(b=[1,-1], a=[1,-0.995]) is the exact vectorised form.
+    return scipy_signal.lfilter([1.0, -1.0], [1.0, -0.995], x)
 
 
 def lowcut(audio, fs=FS, cutoff=60.0):
@@ -37,6 +44,8 @@ def condition_inputs(main, ref, fs=FS):
     main = lowcut(dc_blocker(main), fs)
     if ref is not None:
         ref = lowcut(dc_blocker(ref), fs)
+        n = min(len(main), len(ref))
+        main, ref = main[:n], ref[:n]
     return main, ref
 
 # ---------------------------------------------------------------------------
@@ -172,10 +181,14 @@ def fblms(d, x, freeze_blocks=None, taps=1024, block=256, mu_min=0.01,
     freeze_blocks : per-block bool array (True = skip weight update).
     Returns (error_signal, final_weights_time, mu_per_block).
     """
-    d = np.asarray(d, dtype=np.float64)
-    x = np.asarray(x, dtype=np.float64)
+    d = _sanitize(d)
+    x = _sanitize(x)
+    if d.size == 0 or x.size == 0:
+        raise ValueError("fblms: empty input signal")
+    n = min(len(d), len(x))
+    d, x = d[:n], x[:n]
     orig_len = len(d)
-    M, L = int(taps), int(block)
+    M, L = max(1, int(taps)), max(1, int(block))
     N = M + L
     n_blocks = int(np.ceil(len(d) / L))
     pad = n_blocks * L - len(d)
@@ -208,7 +221,8 @@ def fblms(d, x, freeze_blocks=None, taps=1024, block=256, mu_min=0.01,
         frac = max(0.0, 1.0 - Pn / (Pe + 1e-15))
         mu_k = (mu_min + (mu_max - mu_min) * frac) if vss else mu_max
         mu_trace[k] = mu_k
-        frozen = freeze_blocks is not None and bool(freeze_blocks[k])
+        frozen = (freeze_blocks is not None and k < len(freeze_blocks)
+                  and bool(freeze_blocks[k]))
         if not frozen:
             Ek = np.fft.fft(np.concatenate([np.zeros(M), eb]))
             if k == 0:
@@ -260,7 +274,14 @@ def run_advanced_pipeline(main, ref=None, fs=FS, use_nlms=True,
     from dsp_pipeline import (pre_emphasis, de_emphasis, apply_notch_filters,
                               spectral_subtraction_adaptive, wiener_postfilter,
                               hf_restore, compress)
-    main = np.asarray(main, dtype=np.float64)
+    main = _sanitize(main)
+    if ref is not None:
+        ref = _sanitize(ref)
+        n = min(len(main), len(ref))
+        main, ref = main[:n], ref[:n]
+    if main.size == 0:
+        raise ValueError("run_advanced_pipeline: empty main signal")
+    taps, block = max(64, int(taps)), max(1, int(block))
     stages = {}
     notes = []
 
@@ -310,14 +331,21 @@ def run_advanced_pipeline(main, ref=None, fs=FS, use_nlms=True,
     # -- wind gusts also freeze -----------------------------------------------------
     gust_blocks = np.zeros(n_blocks, dtype=bool)
     if wind_freeze:
-        gm, fl = wind_gust_mask(main_c, fs, ratio_thresh=wind_ratio)
-        for k, v in enumerate(gm):
-            if v:
-                s0, s1 = (k * fl) // block, ((k + 1) * fl) // block
-                gust_blocks[s0:min(s1 + 1, n_blocks)] = True
-        if np.any(gust_blocks):
-            notes.append(f"Wind-gust freeze on "
-                         f"{100*np.mean(gust_blocks):.1f}% blocks")
+        try:
+            gm, fl = wind_gust_mask(main_c, fs, ratio_thresh=wind_ratio)
+            for k, v in enumerate(gm):
+                if v:
+                    s0, s1 = (k * fl) // block, ((k + 1) * fl) // block
+                    gust_blocks[s0:min(s1 + 1, n_blocks)] = True
+            if np.any(gust_blocks):
+                notes.append(f"Wind-gust freeze on "
+                             f"{100*np.mean(gust_blocks):.1f}% blocks")
+        except Exception:
+            notes.append("Wind-gust detector skipped (short/invalid input)")
+    if len(dt_blocks) != n_blocks:
+        dt_blocks = np.zeros(n_blocks, dtype=bool)
+    if len(gust_blocks) != n_blocks:
+        gust_blocks = np.zeros(n_blocks, dtype=bool)
     freeze = dt_blocks | gust_blocks
     dt_mask = _expand_block_mask(dt_blocks, block, len(main_c))
     gust_mask = _expand_block_mask(gust_blocks, block, len(main_c))
