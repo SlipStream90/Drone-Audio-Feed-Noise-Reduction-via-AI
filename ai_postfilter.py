@@ -304,8 +304,19 @@ def _run_clearvoice(audio, fs, model=None):
     model = model or CLEARVOICE_MODEL
     rate = 48000 if "48K" in model else 16000
     if model not in _CV_CACHE:
-        _CV_CACHE[model] = ClearVoice(task="speech_enhancement",
-                                      model_names=[model])
+        # ClearVoice resolves "checkpoints/<model>" against the working
+        # directory, so build it from the folder that holds the weights
+        # (next to the exe, or the project folder).
+        base = next((b for b in _BASES if os.path.isfile(os.path.join(
+            b, "checkpoints", model, "last_best_checkpoint"))), _BASES[0])
+        cwd = os.getcwd()
+        try:
+            os.makedirs(base, exist_ok=True)
+            os.chdir(base)
+            _CV_CACHE[model] = ClearVoice(task="speech_enhancement",
+                                          model_names=[model])
+        finally:
+            os.chdir(cwd)
     cv = _CV_CACHE[model]
     a_in = _resample(audio, fs, rate)
     with tempfile.TemporaryDirectory() as td:
@@ -335,6 +346,23 @@ def enhance_with_reuse(audio, fs, model_path=None, backend="auto"):
 
 # ---------------------------------------------------------------------------
 # public entry
+
+REUSE_AFTER_DSP = "reuse_after_dsp"
+
+
+def enhance_stages(stages, fs, prefer="auto"):
+    """Run the AI step for a pipeline result. Every backend works on the
+    noisy main channel (stages["noisy"]) except "reuse_after_dsp", which runs
+    NVIDIA RE-USE on the DSP output (stages["dsp_out"]).
+
+    Returns (audio, info); info states which input was used. Never raises.
+    """
+    if prefer == REUSE_AFTER_DSP:
+        y, info = enhance_with_reuse(stages["dsp_out"], fs)
+        if "bypassed" not in info:
+            info += " - input: DSP output"
+        return y, info
+    return enhance_with_ai(stages["noisy"], fs, prefer=prefer)
 
 
 def enhance_with_ai(audio, fs, pth_path=None, onnx_path=None,

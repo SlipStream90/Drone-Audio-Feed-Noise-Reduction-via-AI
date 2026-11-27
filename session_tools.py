@@ -26,7 +26,7 @@ def default_opts():
         "postfilter": "specsub",   # "specsub" | "wiener"
         "hf_gain_db": 3.0,
         "input_gain_db": 0.0,
-        "use_ai": True, "ai_prefer": "auto",
+        "use_ai": True, "ai_prefer": "reuse_after_dsp",  # DSP, then RE-USE
     }
 
 
@@ -48,7 +48,7 @@ def clean_opts(opts):
     if isinstance(opts, dict):
         o.update(opts)
     o["notch_freqs"] = _parse_notch_freqs(o.get("notch_freqs"))
-    o["notch_qs"] = tuple(60 if f < 2000 else 40 for f in o["notch_freqs"])
+    o["notch_qs"] = tuple(30 if f < 2000 else 40 for f in o["notch_freqs"])
     try:
         o["taps"] = max(64, int(o.get("taps", 1024)))
     except (TypeError, ValueError):
@@ -70,7 +70,8 @@ def clean_opts(opts):
     if o.get("postfilter") not in ("specsub", "wiener"):
         o["postfilter"] = "specsub"
     if o.get("ai_prefer") not in ("auto", "torch", "finetuned_onnx",
-                                  "onnx_base"):
+                                  "onnx_base", "clearvoice", "reuse",
+                                  "reuse_after_dsp"):
         o["ai_prefer"] = "auto"
     return o
 
@@ -163,8 +164,8 @@ def run_batch(input_dir, output_dir, opts, progress_cb=None):
         stages = res["stages"]
         ai_info = "AI disabled"
         if opts["use_ai"]:
-            enh, ai_info = AI.enhance_with_ai(stages["noisy"], fs,
-                                             prefer=opts["ai_prefer"])
+            enh, ai_info = AI.enhance_stages(stages, fs,
+                                            prefer=opts["ai_prefer"])
             stages["ai_out"] = np.asarray(enh, dtype=np.float64)
         final = stages.get("ai_out", stages["dsp_out"])
         D.save_wav(os.path.join(output_dir, fn.rsplit(".", 1)[0]

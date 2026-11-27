@@ -1,17 +1,23 @@
 @echo off
 REM Build DroneAudioQt.exe (PySide6) with PyInstaller (run from project folder).
 REM Needs: pip install -r requirements_qt.txt
+REM Set PYEXE to another python (e.g. .venv_cv\Scripts\python.exe) to bundle ClearVoice.
 REM Output: %DRONE_OUT%\DroneAudioQt\DroneAudioQt.exe  (onedir = most failsafe)
 REM Excludes were verified safe with a full-workload harness
 REM (DSP + torch AI + base ONNX AI + plots) during development.
 REM PySide6/QtMultimedia come via PyInstaller hooks.
 setlocal
 if not defined DRONE_OUT set DRONE_OUT=dist
+if not defined PYEXE set PYEXE=python
 cd /d "%~dp0"
 if exist %DRONE_OUT% rmdir /s /q %DRONE_OUT%
 if exist build rmdir /s /q build
 del /q DroneAudioQt.spec 2>nul
-python -m PyInstaller --noconfirm --clean --onedir --windowed ^
+REM ClearVoice present in this Python? then build the FULL (large) exe with it.
+set CVF=
+%PYEXE% -c "import clearvoice" >nul 2>nul && set CVF=1
+if defined CVF goto cvbuild
+%PYEXE% -m PyInstaller --noconfirm --clean --onedir --windowed ^
   --name DroneAudioQt --distpath %DRONE_OUT% ^
   --collect-submodules scipy ^
   --hidden-import einops ^
@@ -45,6 +51,17 @@ python -m PyInstaller --noconfirm --clean --onedir --windowed ^
   --exclude-module matplotlib.tests --exclude-module numpy.tests ^
   --exclude-module scipy.tests ^
   drone_app_qt.py
+goto copyfiles
+:cvbuild
+echo Building WITH ClearVoice (big exe, torch+CUDA bundled) ...
+%PYEXE% -m PyInstaller --noconfirm --clean --onedir --windowed ^
+  --name DroneAudioQt --distpath %DRONE_OUT% ^
+  --collect-submodules scipy --collect-all clearvoice ^
+  --collect-submodules librosa --hidden-import einops --hidden-import soundfile ^
+  --exclude-module matplotlib.tests --exclude-module numpy.tests ^
+  --exclude-module scipy.tests ^
+  drone_app_qt.py
+:copyfiles
 REM RE-USE runtime + model live NEXT TO the exe (not frozen into it)
 if exist tools\audio_cuda (
   xcopy /e /i /y tools\audio_cuda %DRONE_OUT%\DroneAudioQt\tools\audio_cuda >nul
@@ -54,6 +71,8 @@ if exist tools\audio_cuda (
 if exist DFN2_finetune xcopy /i /y DFN2_finetune\*.pth %DRONE_OUT%\DroneAudioQt\DFN2_finetune\ >nul
 if exist dpdfnet_repo\model xcopy /e /i /y dpdfnet_repo\model %DRONE_OUT%\DroneAudioQt\dpdfnet_repo\model >nul
 if exist models xcopy /e /i /y models %DRONE_OUT%\DroneAudioQt\models >nul
+REM ClearVoice weights (loaded from next to the exe)
+if exist checkpoints xcopy /e /i /y checkpoints %DRONE_OUT%\DroneAudioQt\checkpoints >nul
 echo.
 echo EXE at: %DRONE_OUT%\DroneAudioQt\DroneAudioQt.exe
 pause

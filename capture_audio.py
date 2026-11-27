@@ -7,10 +7,11 @@ when running the merged firmware — same network either way), then:
     python capture_audio.py --host 192.168.4.1 --seconds 12 --out hover.wav
 
 Saves three files: <out> = unprocessed stereo capture (ch0 = MAIN mic,
-ch1 = REF mic), <out>_dsp.wav = FBLMS + notch + post-filter only, and
-<out>_dpdfnet.wav = the AI model alone on the noisy main mic (default your
-fine-tuned DPDFNet; --ai-prefer clearvoice|reuse for the backups). Use --no-ai for DSP-only
-or --no-enhance to keep just the raw capture.
+ch1 = REF mic), <out>_dsp.wav = FBLMS + notch + post-filter only, and the AI
+output. Default AI = reuse_after_dsp (DSP output, then NVIDIA RE-USE ->
+<out>_dsp_reuse.wav). Other --ai-prefer values run on the noisy main mic:
+auto = fine-tuned DPDFNet (<out>_dpdfnet.wav), clearvoice, reuse. Use --no-ai
+for DSP-only or --no-enhance to keep just the raw capture.
 """
 
 import argparse
@@ -48,8 +49,8 @@ def build_parser():
                     choices=("specsub", "wiener"))
     ap.add_argument("--no-ai", action="store_true",
                     help="skip the AI post-filter (DSP only)")
-    ap.add_argument("--ai-prefer", default="auto",
-                    choices=("auto", "reuse", "clearvoice", "torch", "finetuned_onnx",
+    ap.add_argument("--ai-prefer", default="reuse_after_dsp",
+                    choices=("reuse_after_dsp", "auto", "reuse", "clearvoice", "torch", "finetuned_onnx",
                              "onnx_base"))
     ap.add_argument("--no-enhance", action="store_true",
                     help="save only the raw capture, skip DSP+AI")
@@ -148,11 +149,16 @@ def main(argv=None):
     final = None
     ai_info = "AI disabled (--no-ai)."
     if not args.no_ai:
-        print("Running AI (DPDFNet only, on the noisy main mic) ...")
-        final, ai_info = AI.enhance_with_ai(main, 16000,
-                                            prefer=args.ai_prefer)
+        suffix = {"reuse": "_reuse", "reuse_after_dsp": "_dsp_reuse",
+                  "clearvoice": "_clearvoice"}.get(args.ai_prefer, "_dpdfnet")
+        dpdf_path = stem + suffix + (ext or ".wav")
+        src = "DSP output" if args.ai_prefer == "reuse_after_dsp"             else "noisy main mic"
+        print(f"Running AI ({args.ai_prefer}, on the {src}) ...")
+        final, ai_info = AI.enhance_stages(
+            {"noisy": main, "dsp_out": stages["dsp_out"]}, 16000,
+            prefer=args.ai_prefer)
         save_wav(dpdf_path, np.asarray(final, dtype=np.float64), 16000)
-        print(f"Saved AI only: {dpdf_path}")
+        print(f"Saved AI output: {dpdf_path}")
     print(f"  {ai_info}")
     items = list(stages.items())
     if final is not None:

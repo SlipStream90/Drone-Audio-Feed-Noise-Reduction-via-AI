@@ -60,6 +60,13 @@ def main():
     win = App = D.App()
     win.show()
 
+    # ---- 0. factory defaults reproduce the demo samples
+    check("default AI backend is DSP then RE-USE",
+          win.cb_ai.currentText() == "reuse_after_dsp")
+    o = win.collect_opts()
+    check("default notch Q matches the sample chain",
+          tuple(o["notch_qs"]) == (30, 30, 40))
+
     # ---- 1. Load WAV (stereo -> main + ref)
     win.on_load_wav()
     ok = pump(lambda: win.main is not None, 30)
@@ -92,6 +99,27 @@ def main():
         y = np.asarray(res["stages"]["ai_out"])
         n = np.asarray(res["stages"]["noisy"])
         check("ai_out differs from noisy", not np.allclose(y[:len(n)], n[:len(y)]))
+
+    # ---- 2b. DSP then RE-USE option
+    pump(lambda: not win._busy(), 30)
+    win.cb_ai.setCurrentText("reuse_after_dsp")
+    win.results = None
+    t0 = time.time()
+    win.on_run()
+    ok = pump(lambda: win.results is not None, 600)
+    check("DSP-then-RE-USE pipeline finished", ok, f"{time.time() - t0:.0f}s")
+    if win.results is not None:
+        info = win.results["ai_info"]
+        print("ai_info:", info)
+        check("RE-USE ran on the DSP output",
+              "RE-USE" in info and "DSP output" in info and "bypassed" not in info)
+        st = win.results["stages"]
+        check("RE-USE output differs from the DSP output",
+              not np.allclose(np.asarray(st["ai_out"])[:len(st["dsp_out"])],
+                              np.asarray(st["dsp_out"])[:len(st["ai_out"])]))
+        check("stage label says DSP then RE-USE",
+              win.stage_names["ai_out"].text() == "5. DSP then RE-USE")
+    win.cb_ai.setCurrentText("auto")
 
     # ---- 3. simulated live capture (fake ESP32 stream)
     rng = np.random.default_rng(0)

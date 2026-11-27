@@ -38,7 +38,7 @@ def fig_time_domain(stages, fs):
               "#d2a8ff"]
     names = {"noisy": "Main mic - noisy input", "nlms": "After NLMS",
              "notched": "After NLMS + notch",
-             "dsp_out": "After DSP post-filter", "ai_out": "DPDFNet only",
+             "dsp_out": "After DSP post-filter", "ai_out": "AI output",
              "reuse_out": "RE-USE"}
     fig = Figure(figsize=(10, 2.2 * max(len(order), 1) + 1), dpi=100)
     axs = fig.subplots(len(order), 1)
@@ -63,7 +63,7 @@ def fig_fft_comparison(stages, fs):
     while len(order) < 4:
         order.append(order[-1])
     labels = {"noisy": "Noisy input", "nlms": "After NLMS",
-              "dsp_out": "After DSP post-filter", "ai_out": "DSP + DPDFNet",
+              "dsp_out": "After DSP post-filter", "ai_out": "AI output",
              "reuse_out": "RE-USE"}
     colors = ["#ff7b72", "#f0883e", "#3fb950", "#58a6ff"]
     fig = Figure(figsize=(10, 6), dpi=100)

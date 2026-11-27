@@ -281,11 +281,18 @@ python capture_audio.py --seconds 8     # -> *_noisy.wav, *_dsp.wav, *_dpdfnet.w
 dropdown or with `--ai-prefer`):
 
 - `clearvoice` - ClearerVoice-Studio `MossFormerGAN_SE_16K`
-  (`pip install clearvoice`, needs torch; run from a Python 3.12/3.13 env,
-  it is not bundled in the exe; set `CLEARVOICE_MODEL` to change model).
+  (`pip install clearvoice`, needs torch; bundled in the full exe built from
+  the `.venv_cv` env with `PYEXE=.venv_cv\Scripts\python.exe`, weights in
+  `checkpoints/` next to it; set `CLEARVOICE_MODEL` to change model).
 - `reuse` - NVIDIA RE-USE GGUF through the audio.cpp runtime
   (`models/reuse-nemotronlabs-f32.gguf` + `tools/audio_cuda/`, CUDA build
-  v0.9.6; falls back to CPU).
+  v0.9.6; falls back to CPU), run on the noisy main mic.
+- `reuse_after_dsp` - **the default**: the DSP output, then RE-USE (10 s chunks,
+  1 s overlap). This is the chain behind the `*_reuse.wav` sample and
+  reproduces it bit-for-bit with factory DSP settings (1,024 taps, 256 block,
+  mu 0.3 -> 0.01, Geigel 2.0, notches 1450/1550/3000 Hz with Q 30/30/40,
+  spec-sub post-filter, +3 dB HF). Pick `auto` for DPDFNet instead. With the CLI it saves
+  `*_dsp_reuse.wav`; in the app the AI row reads "DSP then RE-USE".
 
 **Metrics** for any set of captures: `python eval_metrics.py` writes
 `metrics/metrics.json|csv` and `summary.png` (no clean reference exists for

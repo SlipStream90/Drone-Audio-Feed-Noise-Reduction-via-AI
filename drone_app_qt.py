@@ -15,6 +15,12 @@ import shutil
 import sys
 import time
 
+# windowed (no-console) exe: stdout/stderr are None, which breaks libraries
+# that print or draw progress bars (ClearVoice/tqdm). Give them a sink.
+for _n in ("stdout", "stderr"):
+    if getattr(sys, _n) is None:
+        setattr(sys, _n, open(os.devnull, "w", encoding="utf8"))
+
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +44,13 @@ except ImportError:
     HAVE_QT_AUDIO = False
 
 RESULTS_ROOT = os.path.join(HERE, "results_live")
+AI_LABELS = {"auto": "5. DPDFNet only (on noisy)",
+             "torch": "5. DPDFNet only (on noisy)",
+             "finetuned_onnx": "5. DPDFNet only (on noisy)",
+             "onnx_base": "5. DPDFNet base only (on noisy)",
+             "clearvoice": "5. ClearVoice only (on noisy)",
+             "reuse": "5. RE-USE only (on noisy)",
+             "reuse_after_dsp": "5. DSP then RE-USE"}
 STAGE_LABELS = [("noisy", "1. Noisy input (L main)"),
                 ("nlms", "2. After adaptive filter"),
                 ("notched", "3. After notch bank"),
@@ -316,11 +329,15 @@ class App(QtWidgets.QMainWindow):
         self.sp_gain.setRange(-40.0, 40.0)
         self.sp_gain.setValue(0.0)
         self._row(f4, "Input gain dB", self.sp_gain)
-        self.v_ai = QtWidgets.QCheckBox("AI post-filter (DPDFNet)")
+        self.v_ai = QtWidgets.QCheckBox("AI stage (backend below)")
         self.v_ai.setChecked(True)
         f4.addWidget(self.v_ai)
         self.cb_ai = QtWidgets.QComboBox()
-        self.cb_ai.addItems(["auto", "torch", "finetuned_onnx", "onnx_base", "clearvoice", "reuse"])
+        self.cb_ai.addItems(["auto", "torch", "finetuned_onnx", "onnx_base", "clearvoice", "reuse",
+                             "reuse_after_dsp"])
+        self.cb_ai.setCurrentText(session_tools.default_opts()["ai_prefer"])
+        self.cb_ai.setToolTip("auto/torch/onnx = DPDFNet on the noisy main mic; "
+                              "reuse_after_dsp = DSP output, then NVIDIA RE-USE")
         self._row(f4, "AI backend", self.cb_ai)
 
         f5 = self._section(side, "Actions")
@@ -384,6 +401,7 @@ class App(QtWidgets.QMainWindow):
         lay.addLayout(top)
         self.stage_rows = {}
         self.stage_levels = {}
+        self.stage_names = {}
         for key, label in STAGE_LABELS:
             card = QtWidgets.QFrame()
             card.setStyleSheet(f"background: {qt_theme.CARD}; "
@@ -392,6 +410,7 @@ class App(QtWidgets.QMainWindow):
             lab = QtWidgets.QLabel(label)
             lab.setMinimumWidth(240)
             row.addWidget(lab)
+            self.stage_names[key] = lab
             lvl = QtWidgets.QLabel("-- dBFS")
             lvl.setObjectName("Muted")
             lvl.setMinimumWidth(90)
@@ -925,8 +944,8 @@ class App(QtWidgets.QMainWindow):
             ai_info = "AI disabled by user."
             if opts["use_ai"]:
                 w.status.emit("AI post-filter ...")
-                ai_out, ai_info = ai_postfilter.enhance_with_ai(
-                    stages["noisy"], self.fs, prefer=opts["ai_prefer"])
+                ai_out, ai_info = ai_postfilter.enhance_stages(
+                    stages, self.fs, prefer=opts["ai_prefer"])
                 stages["ai_out"] = np.asarray(ai_out, dtype=np.float64)
                 w.progress.emit(0.92)
             res["ai_info"] = ai_info
@@ -1031,6 +1050,9 @@ class App(QtWidgets.QMainWindow):
         self.session_dir = payload["sdir"]
         self.stage_files = payload["files"]
         m = res["metrics"]
+        self.stage_names["ai_out"].setText(AI_LABELS.get(
+            (res.get("opts") or {}).get("ai_prefer", "auto"),
+            AI_LABELS["auto"]))
         for key in self.stage_rows:
             self._set_row_state(key, key in self.stage_files)
             if key in m["level_db"]:
@@ -1300,7 +1322,49 @@ class App(QtWidgets.QMainWindow):
         event.accept()
 
 
+def _selftest(path):
+    """Headless check of the frozen exe: DSP + every AI backend on a stereo
+    WAV. Usage: DroneAudioQt.exe --selftest capture.wav  (writes selftest.log
+    and selftest_<backend>.wav next to the exe)."""
+    import traceback
+    base = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
+            else os.path.dirname(os.path.abspath(__file__)))
+    log = open(os.path.join(base, "selftest.log"), "w", encoding="utf8")
+
+    def P(*a):
+        print(*a, file=log, flush=True)
+    try:
+        try:
+            import torch
+            P("torch", torch.__version__, "cuda", torch.cuda.is_available())
+        except Exception as ex:  # noqa: BLE001
+            P("torch import failed:", ex)
+        ch, _ = dsp_pipeline.load_wav_channels(path, 16000)
+        main_, ref = ch[0], (ch[1] if len(ch) > 1 else None)
+        o = session_tools.default_opts()
+        o = session_tools.clean_opts(o)
+        t = time.time()
+        res = dsp_advanced.run_advanced_pipeline(
+            main_, ref, fs=16000, notch_freqs=o["notch_freqs"],
+            notch_qs=o["notch_qs"], dtd_thresh=2.0)
+        P("DSP done", round(time.time() - t, 1), "s")
+        for pref in (o["ai_prefer"], "clearvoice", "auto"):
+            t = time.time()
+            y, info = ai_postfilter.enhance_stages(res["stages"], 16000,
+                                                   prefer=pref)
+            P(pref, round(time.time() - t, 1), "s |", info)
+            dsp_pipeline.save_wav(os.path.join(base, f"selftest_{pref}.wav"),
+                                  np.asarray(y, dtype=np.float64), 16000)
+        P("SELFTEST DONE")
+    except Exception:  # noqa: BLE001
+        P("SELFTEST FAILED " + traceback.format_exc())
+    log.close()
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--selftest":
+        _selftest(sys.argv[2])
+        return
     app = QtWidgets.QApplication(sys.argv)
     qt_theme.apply_theme(app)
     win = App()
